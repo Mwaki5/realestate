@@ -1,0 +1,260 @@
+# Rently — Rental Management System
+
+A production-ready rental management app for small landlords and property managers. Manage properties and units, keep a tenant directory, assign and end leases, and track monthly rent collection — all backed by SQLite and server-side mutations.
+
+Built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS v4**, **Prisma 6**, **SQLite**, **Zod** and **lucide-react**.
+
+---
+
+## Features
+
+- **Dashboard** — portfolio KPIs (properties, occupancy rate, expected rent, collected this month), collection progress, recent payments and leases expiring within 90 days.
+- **Properties & Units** — create/edit/delete properties; add editable units; inline status switching between `VACANT`, `OCCUPIED` and `MAINTENANCE`; per-property rent roll and occupancy.
+- **Tenants** — searchable directory with full CRUD, active-lease column, tenant detail page with lease and payment history.
+- **Leases** — assign only vacant units; creation uses a Prisma `$transaction` (with an atomic conditional unit claim) so a unit can never be double-booked; ending a lease archives it and returns the unit to `VACANT`.
+- **Payments** — record rent against active leases, filter by month and property, and see rent due vs. paid vs. outstanding for every lease in the selected month.
+- **Server Actions everywhere** — all mutations are validated server-side with Zod, return inline field errors, and refresh the server-rendered data once they succeed.
+- **Seed data** — 3 properties, 13 units, 12 tenants, 12 leases and 41 payments, generated relative to today's date.
+
+---
+
+## Quick start (this repository)
+
+Requirements: Node.js 20+ and npm.
+
+```bash
+# 1. Install dependencies (also runs `prisma generate`)
+npm install
+
+# 2. Create the SQLite database and tables
+npx prisma db push
+
+# 3. Load realistic demo data
+npm run db:seed
+
+# 4. Start the dev server
+npm run dev
+```
+
+Open <http://localhost:3000>.
+
+> If PowerShell blocks npm scripts (`npm.ps1 cannot be loaded`), use `npm.cmd` instead — e.g. `npm.cmd install`, `npm.cmd run dev` — or run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
+
+### Useful scripts
+
+| Command             | Description                                        |
+| ------------------- | -------------------------------------------------- |
+| `npm run dev`       | Start the Next.js dev server                       |
+| `npm run build`     | Production build                                   |
+| `npm start`         | Run the production build                           |
+| `npm run typecheck` | TypeScript check (`tsc --noEmit`)                  |
+| `npm run db:push`   | Sync `prisma/schema.prisma` to SQLite              |
+| `npm run db:seed`   | Reset and seed demo data (destructive)             |
+| `npm run db:reset`  | Force-reset the schema and seed again              |
+| `npx prisma studio` | Browse the database in Prisma Studio               |
+
+---
+
+## Building it from scratch
+
+These are the exact steps used to create this project if you want to reproduce it in a new folder.
+
+```bash
+# Scaffold Next.js with TypeScript, Tailwind and the src directory
+npx create-next-app@latest rental-management \
+  --typescript --tailwind --eslint --app --src-dir \
+  --import-alias "@/*"
+
+cd rental-management
+
+# Application dependencies
+npm install @prisma/client lucide-react zod
+npm install -D prisma tsx
+
+# Initialize Prisma with SQLite
+npx prisma init --datasource-provider sqlite
+```
+
+Replace `prisma/schema.prisma` with the schema below, add `.env`:
+
+```env
+DATABASE_URL="file:./dev.db"
+```
+
+Add the Prisma seed hook and scripts to `package.json`:
+
+```json
+{
+  "scripts": {
+    "db:push": "prisma db push",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:reset": "prisma db push --force-reset && tsx prisma/seed.ts"
+  },
+  "prisma": { "seed": "tsx prisma/seed.ts" }
+}
+```
+
+Then create the database and load sample data:
+
+```bash
+npx prisma generate
+npx prisma db push
+npm run db:seed
+npm run dev
+```
+
+---
+
+## Database schema
+
+`prisma/schema.prisma`:
+
+```prisma
+model Property {
+  id          String   @id @default(cuid())
+  name        String
+  address     String
+  description String?
+  createdAt   DateTime @default(now())
+  units       Unit[]
+}
+
+model Unit {
+  id         String   @id @default(cuid())
+  unitNumber String
+  type       String
+  rentAmount Float
+  status     String   @default("VACANT") // VACANT | OCCUPIED | MAINTENANCE
+  propertyId String
+  createdAt  DateTime @default(now())
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  leases   Lease[]
+
+  @@unique([propertyId, unitNumber])
+}
+
+model Tenant {
+  id        String   @id @default(cuid())
+  fullName  String
+  email     String   @unique
+  phone     String
+  idNumber  String?
+  createdAt DateTime @default(now())
+  leases    Lease[]
+}
+
+model Lease {
+  id            String   @id @default(cuid())
+  startDate     DateTime
+  endDate       DateTime
+  depositAmount Float
+  isActive      Boolean  @default(true)
+  unitId        String
+  tenantId      String
+  createdAt     DateTime @default(now())
+
+  unit     Unit      @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  payments Payment[]
+
+  @@index([unitId])
+  @@index([tenantId])
+  @@index([isActive])
+}
+
+model Payment {
+  id          String   @id @default(cuid())
+  amount      Float
+  paymentDate DateTime
+  monthFor    String   // YYYY-MM
+  method      String   // CASH | BANK_TRANSFER | MOBILE_MONEY
+  reference   String?
+  leaseId     String
+  createdAt   DateTime @default(now())
+
+  lease Lease @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+
+  @@index([leaseId])
+  @@index([monthFor])
+  @@index([paymentDate])
+}
+```
+
+Relations cascade from Property → Unit → Lease → Payment and from Tenant → Lease → Payment.
+
+---
+
+## Project structure
+
+```
+prisma/
+  schema.prisma          # data model
+  seed.ts                # date-relative demo data
+src/
+  actions/               # "use server" mutation layer
+    properties.ts        # create / update / delete
+    units.ts             # create / update / delete / set status
+    tenants.ts           # create / update / delete
+    leases.ts            # transactional create + terminate
+    payments.ts          # record payment
+  app/
+    layout.tsx           # sidebar shell
+    page.tsx             # dashboard
+    properties/page.tsx
+    tenants/page.tsx
+    tenants/[id]/page.tsx
+    leases/page.tsx
+    payments/page.tsx
+    error.tsx / not-found.tsx
+  components/
+    Sidebar.tsx
+    ui/                  # Modal, Field, StatCard, Badge, EmptyState,
+                         # SubmitButton, FormAlert, ConfirmForm, PageHeader,
+                         # useSuccessRefresh
+    properties/          # PropertyFormModal, UnitFormModal, UnitStatusSelect
+    tenants/TenantFormModal.tsx
+    leases/LeaseFormModal.tsx
+    payments/            # PaymentFormModal, PaymentFilters
+  lib/
+    prisma.ts            # PrismaClient singleton
+    validation.ts        # Zod schemas
+    action-state.ts      # shared ActionState contract
+    prisma-errors.ts     # P2002 / P2025 friendly messages
+    format.ts            # currency, dates, months, helpers
+    constants.ts         # statuses, types, methods, labels
+    forms.ts             # FormData helpers
+```
+
+---
+
+## Business rules & validation
+
+- **Double-booking** — `createLease` re-reads the unit inside a transaction, rejects units that are not `VACANT`, then atomically claims the unit with `updateMany({ where: { id, status: "VACANT" } })`. If two requests race, only one gets `count === 1`.
+- **One active lease per tenant** — creating a second active lease for the same tenant is rejected.
+- **Ending a lease** — a transaction sets `isActive = false`, clamps `endDate` to today if it was in the future, and returns the unit to `VACANT`.
+- **Protected deletes** — properties and tenants with active leases cannot be deleted; units with any lease history cannot be deleted.
+- **Unit status** — switching an occupied unit to `VACANT`/`MAINTENANCE` is blocked while a lease is active (end the lease first). `OCCUPIED` is normally set by the lease transaction.
+- **Payments** — only active leases can receive payments; amounts must be positive; `monthFor` must be a valid `YYYY-MM`.
+- **Uniqueness** — tenant emails are unique; unit numbers are unique per property. Database errors are mapped back to the relevant form field.
+
+---
+
+## Notes
+
+- Pages that read data are marked `export const dynamic = "force-dynamic"` so fresh SQLite data is always served (and production builds don't query during prerender).
+- Mutations do not call `revalidatePath`; since every route is dynamic there is nothing cached to invalidate. After a successful action the client calls `router.refresh()` via `useSuccessRefresh`, which re-renders the page from the database.
+- A **root-level `loading.tsx` must not be added**: with a dynamic root page it prevents the router from committing refreshed payloads, so new rows would not appear after saving until a full reload.
+- Money uses `Float` as specified; amounts are rounded to cents in the action layer.
+- The Prisma client is cached on `globalThis` in development to survive hot reloads.
+- The seed script computes dates relative to **today**, so dashboard alerts (leases expiring in 45/70 days) and monthly balances always look current.
+
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| `npm.ps1 cannot be loaded` | Use `npm.cmd …` or set the PowerShell execution policy to `RemoteSigned`. |
+| Empty dashboard / no demo data | Run `npm run db:seed`. |
+| Schema changes not reflected | Run `npm run db:push` then restart the dev server. |
+| Want a clean slate | Run `npm run db:reset`. |
+| Port already in use | `npm run dev -- -p 3001`. |
