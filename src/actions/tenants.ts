@@ -6,6 +6,7 @@ import {
   zodFieldErrors,
   type ActionState,
 } from "@/lib/action-state";
+import { requireSession } from "@/lib/auth/session-server";
 import { fieldValue } from "@/lib/forms";
 import { prisma } from "@/lib/prisma";
 import {
@@ -27,6 +28,8 @@ export async function createTenant(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireSession();
+
   const parsed = tenantSchema.safeParse(tenantPayload(formData));
   if (!parsed.success) {
     return errorState(
@@ -55,6 +58,8 @@ export async function updateTenant(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireSession();
+
   const id = fieldValue(formData, "id");
   if (!id) return errorState("Missing tenant reference.");
 
@@ -86,6 +91,8 @@ export async function deleteTenant(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireSession();
+
   const id = fieldValue(formData, "id");
   if (!id) return errorState("Missing tenant reference.");
 

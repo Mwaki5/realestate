@@ -6,6 +6,7 @@ import {
   zodFieldErrors,
   type ActionState,
 } from "@/lib/action-state";
+import { requireSession } from "@/lib/auth/session-server";
 import { fieldValue } from "@/lib/forms";
 import { prisma } from "@/lib/prisma";
 import { prismaErrorMessage } from "@/lib/prisma-errors";
@@ -15,6 +16,8 @@ export async function createProperty(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireSession();
+
   const parsed = propertySchema.safeParse({
     name: fieldValue(formData, "name"),
     address: fieldValue(formData, "address"),
@@ -43,6 +46,8 @@ export async function updateProperty(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireSession();
+
   const id = fieldValue(formData, "id");
   if (!id) return errorState("Missing property reference.");
 
@@ -74,6 +79,8 @@ export async function deleteProperty(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireSession();
+
   const id = fieldValue(formData, "id");
   if (!id) return errorState("Missing property reference.");
 

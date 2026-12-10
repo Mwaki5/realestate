@@ -5,6 +5,7 @@
  * The script is destructive: it clears the existing tables first.
  */
 import { PrismaClient } from "@prisma/client";
+import { hashPassword } from "../src/lib/auth/password";
 
 const prisma = new PrismaClient();
 const now = new Date();
@@ -289,6 +290,33 @@ async function main() {
   await prisma.tenant.deleteMany();
   await prisma.unit.deleteMany();
   await prisma.property.deleteMany();
+  await prisma.user.deleteMany();
+
+  const users = [
+    {
+      email: "admin@rently.app",
+      name: "Alex Morgan",
+      role: "ADMIN",
+      password: "rently-admin-2026",
+    },
+    {
+      email: "manager@rently.app",
+      name: "Jordan Lee",
+      role: "MANAGER",
+      password: "rently-manager-2026",
+    },
+  ];
+
+  for (const user of users) {
+    await prisma.user.create({
+      data: {
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        passwordHash: await hashPassword(user.password),
+      },
+    });
+  }
 
   const unitIds = new Map<string, string>();
   let unitCount = 0;
@@ -359,6 +387,7 @@ async function main() {
   }
 
   console.log(`✅ Seed complete:`);
+  console.log(`   Users:      ${users.length}`);
   console.log(`   Properties: ${propertySeed.length}`);
   console.log(`   Units:      ${unitCount}`);
   console.log(`   Tenants:    ${tenantSeed.length}`);

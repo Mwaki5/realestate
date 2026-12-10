@@ -6,6 +6,7 @@ import {
   zodFieldErrors,
   type ActionState,
 } from "@/lib/action-state";
+import { requireSession } from "@/lib/auth/session-server";
 import { fieldValue } from "@/lib/forms";
 import { prisma } from "@/lib/prisma";
 import {
@@ -28,6 +29,8 @@ export async function createUnit(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireSession();
+
   const parsed = unitSchema.safeParse(unitPayload(formData));
   if (!parsed.success) {
     return errorState(
@@ -62,6 +65,8 @@ export async function updateUnit(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireSession();
+
   const id = fieldValue(formData, "id");
   if (!id) return errorState("Missing unit reference.");
 
@@ -111,6 +116,8 @@ export async function setUnitStatus(
   unitId: string,
   status: string,
 ): Promise<ActionState> {
+  await requireSession();
+
   if (!unitId) return errorState("Missing unit reference.");
 
   const parsed = unitStatusSchema.safeParse(status);
@@ -154,6 +161,8 @@ export async function deleteUnit(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireSession();
+
   const id = fieldValue(formData, "id");
   if (!id) return errorState("Missing unit reference.");
 

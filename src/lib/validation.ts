@@ -121,3 +121,23 @@ export type PaymentInput = z.infer<typeof paymentSchema>;
 export const unitStatusSchema = z.enum(UNIT_STATUSES, {
   errorMap: () => ({ message: "Select a valid status." }),
 });
+
+export const loginSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email("Enter a valid email address.")
+    .max(150, "Email must be 150 characters or fewer."),
+  password: z
+    .string()
+    .min(1, "Enter your password.")
+    .max(200, "Password must be 200 characters or fewer."),
+  next: z.string().optional(),
+});
+
+export type LoginInput = z.infer<typeof loginSchema>;
+
+export const credentialsSchema = loginSchema.pick({ email: true, password: true });
+
+export type CredentialsInput = z.infer<typeof credentialsSchema>;

@@ -6,6 +6,7 @@ import {
   zodFieldErrors,
   type ActionState,
 } from "@/lib/action-state";
+import { requireSession } from "@/lib/auth/session-server";
 import { fieldValue, roundMoney } from "@/lib/forms";
 import {
   formatCurrency,
@@ -20,6 +21,8 @@ export async function createPayment(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireSession();
+
   const parsed = paymentSchema.safeParse({
     leaseId: fieldValue(formData, "leaseId"),
     amount: fieldValue(formData, "amount"),

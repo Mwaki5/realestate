@@ -13,6 +13,8 @@ Built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS v4**, **P
 - **Tenants** — searchable directory with full CRUD, active-lease column, tenant detail page with lease and payment history.
 - **Leases** — assign only vacant units; creation uses a Prisma `$transaction` (with an atomic conditional unit claim) so a unit can never be double-booked; ending a lease archives it and returns the unit to `VACANT`.
 - **Payments** — record rent against active leases, filter by month and property, and see rent due vs. paid vs. outstanding for every lease in the selected month.
+- **Authentication** — JWT login with hashed passwords, httpOnly session cookies, protected routes via middleware, role labels (`ADMIN`/`MANAGER`) and throttled sign-in attempts.
+- **API security** — CORS allow-list for `/api/*`, Bearer token support, and hardened security headers (CSP, HSTS, frame protection, nosniff, referrer and permissions policies).
 - **Server Actions everywhere** — all mutations are validated server-side with Zod, return inline field errors, and refresh the server-rendered data once they succeed.
 - **Seed data** — 3 properties, 13 units, 12 tenants, 12 leases and 41 payments, generated relative to today's date.
 
@@ -26,17 +28,28 @@ Requirements: Node.js 20+ and npm.
 # 1. Install dependencies (also runs `prisma generate`)
 npm install
 
-# 2. Create the SQLite database and tables
+# 2. Create your environment file and generate a session secret
+#    (Windows: copy .env.example .env)
+cp .env.example .env
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+#    Paste the output into AUTH_SECRET in .env
+
+# 3. Create the SQLite database and tables
 npx prisma db push
 
-# 3. Load realistic demo data
+# 4. Load realistic demo data
 npm run db:seed
 
-# 4. Start the dev server
+# 5. Start the dev server
 npm run dev
 ```
 
-Open <http://localhost:3000>.
+Open <http://localhost:3000> and sign in with a seeded account:
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Admin | `admin@rently.app` | `rently-admin-2026` |
+| Manager | `manager@rently.app` | `rently-manager-2026` |
 
 > If PowerShell blocks npm scripts (`npm.ps1 cannot be loaded`), use `npm.cmd` instead — e.g. `npm.cmd install`, `npm.cmd run dev` — or run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
 
@@ -79,7 +92,11 @@ Replace `prisma/schema.prisma` with the schema below, add `.env`:
 
 ```env
 DATABASE_URL="file:./dev.db"
+AUTH_SECRET="a-long-random-secret-at-least-32-characters"
+CORS_ALLOWED_ORIGINS="http://localhost:3000"
 ```
+
+Authentication uses only Node/Web platform APIs (`node:crypto` scrypt for passwords, Web Crypto HMAC for JWTs), so no extra auth packages are required.
 
 Add the Prisma seed hook and scripts to `package.json`:
 
@@ -110,6 +127,19 @@ npm run dev
 `prisma/schema.prisma`:
 
 ```prisma
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String
+  passwordHash String
+  role         String    @default("ADMIN") // ADMIN | MANAGER
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([isActive])
+}
+
 model Property {
   id          String   @id @default(cuid())
   name        String
@@ -190,25 +220,35 @@ Relations cascade from Property → Unit → Lease → Payment and from Tenant �
 ```
 prisma/
   schema.prisma          # data model
-  seed.ts                # date-relative demo data
+  seed.ts                # date-relative demo data + demo users
 src/
+  middleware.ts          # JWT gate, CORS and security headers
   actions/               # "use server" mutation layer
+    auth.ts              # login / logout
     properties.ts        # create / update / delete
     units.ts             # create / update / delete / set status
     tenants.ts           # create / update / delete
     leases.ts            # transactional create + terminate
     payments.ts          # record payment
   app/
-    layout.tsx           # sidebar shell
-    page.tsx             # dashboard
-    properties/page.tsx
-    tenants/page.tsx
-    tenants/[id]/page.tsx
-    leases/page.tsx
-    payments/page.tsx
+    layout.tsx           # <html>/<body> shell
+    login/page.tsx       # sign-in screen
+    (app)/               # authenticated area
+      layout.tsx         # sidebar + requireSession()
+      page.tsx           # dashboard
+      properties/page.tsx
+      tenants/page.tsx
+      tenants/[id]/page.tsx
+      leases/page.tsx
+      payments/page.tsx
+    api/
+      auth/login/route.ts # JSON login → Bearer JWT
+      health/route.ts     # public liveness probe
+      me/route.ts         # current user (cookie or Bearer)
     error.tsx / not-found.tsx
   components/
     Sidebar.tsx
+    auth/LoginForm.tsx
     ui/                  # Modal, Field, StatCard, Badge, EmptyState,
                          # SubmitButton, FormAlert, ConfirmForm, PageHeader,
                          # useSuccessRefresh
@@ -217,6 +257,12 @@ src/
     leases/LeaseFormModal.tsx
     payments/            # PaymentFormModal, PaymentFilters
   lib/
+    auth/
+      session.ts         # edge-safe JWT sign/verify + safe redirects
+      session-server.ts  # cookie helpers + requireSession()
+      password.ts        # scrypt hash / verify
+      credentials.ts     # timing-safe credential check
+      rate-limit.ts      # sign-in throttling
     prisma.ts            # PrismaClient singleton
     validation.ts        # Zod schemas
     action-state.ts      # shared ActionState contract
@@ -225,6 +271,42 @@ src/
     constants.ts         # statuses, types, methods, labels
     forms.ts             # FormData helpers
 ```
+
+---
+
+## Authentication & security
+
+**Browser sessions.** Sign-in verifies the password with scrypt, then issues an HS256 JWT (`sub`, `email`, `name`, `role`, `iss`, `aud`, `exp`) stored in the `rently_session` cookie. The cookie is `httpOnly`, `SameSite=Lax`, `Secure` in production, and expires after 7 days. No token is ever exposed to JavaScript.
+
+**Route protection.** `src/middleware.ts` verifies the JWT on every page and API request. Unauthenticated page requests redirect to `/login?next=…` (the `next` value is sanitised to internal paths only), while API requests receive `401 JSON`. Every mutation action also calls `requireSession()` as defence in depth.
+
+**Passwords.** Stored as `scrypt$N$r$p$salt$hash` using Node's memory-hard scrypt (`N=16384`, `r=8`, `p=1`). Verification is timing-safe, and unknown emails are compared against a dummy hash to avoid account enumeration.
+
+**JSON API.** Cross-origin clients can authenticate and call the API:
+
+```bash
+# 1. Exchange credentials for a Bearer JWT
+curl -s http://localhost:3000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@rently.app","password":"rently-admin-2026"}'
+
+# 2. Use the token (also works with the session cookie)
+curl -s http://localhost:3000/api/me \
+  -H "Authorization: Bearer <token>"
+
+# 3. Public health probe
+curl -s http://localhost:3000/api/health
+```
+
+**CORS.** `/api/*` only grants CORS to origins listed in `CORS_ALLOWED_ORIGINS` (comma-separated). Preflight `OPTIONS` requests return `204` with allowed methods/headers; unknown origins never receive an `Access-Control-Allow-Origin` header. Credentials are only allowed for explicit origins, never with `*`.
+
+**Headers.** All responses include `Content-Security-Policy`, `Strict-Transport-Security` (production), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` and `Cross-Origin-Opener-Policy`.
+
+**Throttling.** Eight failed sign-ins per IP + email within 15 minutes trigger a `429`/inline error. The counter is in-process; use a shared store (Redis) when running multiple instances.
+
+**Secrets.** Rotating `AUTH_SECRET` invalidates every existing session. In production the app refuses to sign or verify tokens without a 32+ character secret.
+
+---
 
 ---
 
@@ -237,6 +319,7 @@ src/
 - **Unit status** — switching an occupied unit to `VACANT`/`MAINTENANCE` is blocked while a lease is active (end the lease first). `OCCUPIED` is normally set by the lease transaction.
 - **Payments** — only active leases can receive payments; amounts must be positive; `monthFor` must be a valid `YYYY-MM`.
 - **Uniqueness** — tenant emails are unique; unit numbers are unique per property. Database errors are mapped back to the relevant form field.
+- **Authentication** — every mutation requires a valid session in addition to middleware protection; no action can be invoked anonymously.
 
 ---
 
@@ -248,6 +331,8 @@ src/
 - Money uses `Float` as specified; amounts are rounded to cents in the action layer.
 - The Prisma client is cached on `globalThis` in development to survive hot reloads.
 - The seed script computes dates relative to **today**, so dashboard alerts (leases expiring in 45/70 days) and monthly balances always look current.
+- Auth uses the Web Crypto API for JWTs, so the same verification code runs in Node and Edge middleware without native dependencies.
+- `CORS_ALLOWED_ORIGINS` is read at build time by the Edge middleware; rebuild after changing it.
 
 ## Troubleshooting
 
@@ -258,3 +343,7 @@ src/
 | Schema changes not reflected | Run `npm run db:push` then restart the dev server. |
 | Want a clean slate | Run `npm run db:reset`. |
 | Port already in use | `npm run dev -- -p 3001`. |
+| Every page redirects to `/login` | Check that `AUTH_SECRET` is set in `.env`, then restart the server. |
+| `401 Unauthorized` from `/api/*` | Send the session cookie or `Authorization: Bearer <token>`. |
+| Browser blocks a cross-origin API call | Add the exact origin (scheme + host + port) to `CORS_ALLOWED_ORIGINS` and rebuild. |
+| Locked out after repeated failures | Wait 15 minutes, or restart the server to clear the in-memory throttle. |

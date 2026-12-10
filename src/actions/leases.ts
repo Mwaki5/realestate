@@ -6,6 +6,7 @@ import {
   zodFieldErrors,
   type ActionState,
 } from "@/lib/action-state";
+import { requireSession } from "@/lib/auth/session-server";
 import { isUnitStatus, UNIT_STATUS_LABELS } from "@/lib/constants";
 import { fieldValue } from "@/lib/forms";
 import { parseDateInput } from "@/lib/format";
@@ -19,6 +20,8 @@ export async function createLease(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireSession();
+
   const parsed = leaseSchema.safeParse({
     unitId: fieldValue(formData, "unitId"),
     tenantId: fieldValue(formData, "tenantId"),
@@ -121,6 +124,8 @@ export async function terminateLease(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await requireSession();
+
   const id = fieldValue(formData, "id");
   if (!id) return errorState("Missing lease reference.");
 

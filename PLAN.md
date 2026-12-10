@@ -26,43 +26,54 @@ prisma/
   schema.prisma        # models + relations + cascade rules
   seed.ts              # realistic, date-relative sample data
 src/
+  middleware.ts        # JWT gate + CORS + security headers
   actions/             # "use server" mutation layer
+    auth.ts            # login / logout
     properties.ts      # create / update / delete property
     units.ts           # create / update / delete / set status
     tenants.ts         # create / update / delete
     leases.ts          # create ($transaction) / terminate ($transaction)
     payments.ts        # create payment
   app/
-    layout.tsx         # sidebar shell
-    page.tsx           # dashboard
-    properties/page.tsx
-    tenants/page.tsx
-    tenants/[id]/page.tsx
-    leases/page.tsx
-    payments/page.tsx
+    layout.tsx         # <html>/<body> shell
+    login/page.tsx     # sign-in screen
+    (app)/
+      layout.tsx       # sidebar shell + requireSession()
+      page.tsx         # dashboard
+      properties/page.tsx
+      tenants/page.tsx
+      tenants/[id]/page.tsx
+      leases/page.tsx
+      payments/page.tsx
+    api/
+      auth/login/route.ts  # JSON login → Bearer JWT
+      health/route.ts      # public probe
+      me/route.ts          # session introspection
     error.tsx / not-found.tsx
   components/
-    Sidebar.tsx, MobileHeader.tsx
+    Sidebar.tsx
+    auth/LoginForm.tsx
     ui/                # Modal, StatCard, Badge, EmptyState, SubmitButton,
-                       # DeleteForm, ConfirmActionForm, PageHeader
+                       # ConfirmForm, PageHeader
     properties/        # PropertyFormModal, UnitFormModal, UnitStatusSelect
     tenants/           # TenantFormModal, TenantSearch
     leases/            # LeaseFormModal
     payments/          # PaymentFormModal, PaymentFilters
   lib/
+    auth/              # session JWT, password hashing, throttling
     prisma.ts          # singleton client
     constants.ts       # enums, unit types, nav config, month helpers
     format.ts          # currency / date / month formatting
     validation.ts      # Zod schemas + field-error mapping
     action-state.ts    # shared ActionState type + helpers
     prisma-errors.ts   # P2002 / P2025 friendly messages
-    queries.ts         # reusable read queries (occupancy, rent roll)
 ```
 
 ---
 
 ## 2. Data Model
 
+- **User** — unique email, scrypt password hash, role (`ADMIN | MANAGER`), active flag, last login.
 - **Property** 1—N **Unit** (`onDelete: Cascade`), unique `(propertyId, unitNumber)`.
 - **Tenant** 1—N **Lease** (`onDelete: Cascade`), unique email.
 - **Unit** 1—N **Lease** (`onDelete: Cascade`).
@@ -99,6 +110,17 @@ Optimistic concurrency is not required for this single-user demo, but transactio
 
 All pages use `<table>` semantics, `overflow-x-auto`, empty states, and clear status badges. Forms show inline field errors and disable while pending.
 
+## 4a. Auth & Security
+
+- `/login` server-rendered sign-in page; `useActionState` form with inline errors and pending state.
+- HS256 JWT in an `httpOnly`, `SameSite=Lax` cookie (`Secure` in production), 7-day expiry.
+- `middleware.ts` gates every page and `/api/*`, sanitises `next` redirects, accepts Bearer tokens for API calls.
+- Passwords hashed with Node scrypt; constant-time verification; dummy-hash comparison for unknown emails.
+- JSON API: `POST /api/auth/login`, `GET /api/me`, public `GET /api/health`.
+- CORS allow-list via `CORS_ALLOWED_ORIGINS`; preflight + credentials handled explicitly.
+- Security headers: CSP, HSTS, `X-Frame-Options`, `nosniff`, referrer/permissions policies, COOP.
+- Sign-in throttle: 8 failures / 15 minutes per IP + email.
+
 ## 5. Quality / Verification
 
 - `tsc --noEmit` passes (strict mode).
@@ -117,3 +139,4 @@ All pages use `<table>` semantics, `overflow-x-auto`, empty states, and clear st
 6. UI primitives + shell.
 7. Pages in order: dashboard, properties, tenants (+detail), leases, payments.
 8. Typecheck, production build, runtime smoke tests, README polish.
+9. Authentication, CORS, security headers, API routes, and auth-flow verification.
