@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Building2,
+  DoorOpen,
   FileText,
   LayoutDashboard,
   LogOut,
@@ -20,7 +21,8 @@ import { cn } from "@/lib/format";
 
 const navigation = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/properties", label: "Properties & Units", icon: Building2 },
+  { href: "/properties", label: "Properties", icon: Building2 },
+  { href: "/units", label: "Units", icon: DoorOpen },
   { href: "/tenants", label: "Tenants", icon: Users },
   { href: "/leases", label: "Leases", icon: FileText },
   { href: "/payments", label: "Payments", icon: Wallet },

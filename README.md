@@ -9,7 +9,8 @@ Built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS v4**, **P
 ## Features
 
 - **Dashboard** — portfolio KPIs (properties, occupancy rate, expected rent, collected this month), collection progress, recent payments and leases expiring within 90 days.
-- **Properties & Units** — create/edit/delete properties; add editable units; inline status switching between `VACANT`, `OCCUPIED` and `MAINTENANCE`; per-property rent roll and occupancy.
+- **Properties** — create, edit and delete rental properties from a dedicated page.
+- **Units** — add, edit and delete units from a separate page; update availability and view each unit's tenant and rent.
 - **Tenants** — searchable directory with full CRUD, active-lease column, tenant detail page with lease and payment history.
 - **Leases** — assign only vacant units; creation uses a Prisma `$transaction` (with an atomic conditional unit claim) so a unit can never be double-booked; ending a lease archives it and returns the unit to `VACANT`.
 - **Payments** — record rent against active leases, filter by month and property, and see rent due vs. paid vs. outstanding for every lease in the selected month.
@@ -290,6 +291,7 @@ src/
       layout.tsx         # owner sidebar + requireOwnerSession()
       page.tsx           # dashboard
       properties/page.tsx
+      units/page.tsx
       tenants/page.tsx
       tenants/[id]/page.tsx
       leases/page.tsx
