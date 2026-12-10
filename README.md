@@ -1,8 +1,8 @@
 # Rently — Rental Management System
 
-A production-ready rental management app for small landlords and property managers. Manage properties and units, keep a tenant directory, assign and end leases, and track monthly rent collection — all backed by SQLite and server-side mutations.
+A production-ready rental management app for small landlords and property managers. Manage properties and units, keep a tenant directory, assign and end leases, and track monthly rent collection — backed by Neon PostgreSQL and server-side mutations.
 
-Built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS v4**, **Prisma 6**, **SQLite**, **Zod** and **lucide-react**.
+Built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS v4**, **Prisma 6**, **Neon PostgreSQL**, **Zod** and **lucide-react**.
 
 ---
 
@@ -20,6 +20,17 @@ Built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS v4**, **P
 
 ---
 
+## Neon and Vercel setup
+
+1. Create a Neon project and database. Choose a region near your Vercel deployment.
+2. In Neon, copy both connection strings: the **pooled** string for application traffic and the **direct** string for Prisma CLI commands. The pooled hostname includes `-pooler`.
+3. Copy `.env.example` to `.env` and replace the example values with the connection strings from Neon. Keep `DATABASE_URL` pooled and `DIRECT_URL` direct.
+4. Create the tables with `npx prisma db push`. To add sample data locally, run `npm run db:seed`; do not seed a production database because it inserts demo accounts and data.
+5. In Vercel, add `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`, and `CORS_ALLOWED_ORIGINS` under **Project Settings → Environment Variables**. Use the same pooled/direct URLs, generate a unique 32+ character `AUTH_SECRET`, and set `CORS_ALLOWED_ORIGINS` to your deployed site origin (for example, `https://your-app.vercel.app`).
+6. Redeploy the Vercel project.
+
+The existing local SQLite database is not copied to Neon by this change; a new Neon database starts empty. Never commit `.env` or paste database connection strings into chat. If Vercel reports a database connection error, verify both URLs are copied fully and that the pooled hostname includes `-pooler`.
+
 ## Quick start (this repository)
 
 Requirements: Node.js 20+ and npm.
@@ -34,10 +45,10 @@ cp .env.example .env
 node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 #    Paste the output into AUTH_SECRET in .env
 
-# 3. Create the SQLite database and tables
+# 3. Create the PostgreSQL tables in Neon
 npx prisma db push
 
-# 4. Load realistic demo data
+# 4. Optional: load demo data into a development database only
 npm run db:seed
 
 # 5. Start the dev server
@@ -61,7 +72,7 @@ Open <http://localhost:3000> and sign in with a seeded account:
 | `npm run build`     | Production build                                   |
 | `npm start`         | Run the production build                           |
 | `npm run typecheck` | TypeScript check (`tsc --noEmit`)                  |
-| `npm run db:push`   | Sync `prisma/schema.prisma` to SQLite              |
+| `npm run db:push`   | Sync `prisma/schema.prisma` to PostgreSQL           |
 | `npm run db:seed`   | Reset and seed demo data (destructive)             |
 | `npm run db:reset`  | Force-reset the schema and seed again              |
 | `npx prisma studio` | Browse the database in Prisma Studio               |
@@ -82,16 +93,18 @@ cd rental-management
 
 # Application dependencies
 npm install @prisma/client lucide-react zod
+npm install @prisma/adapter-neon@6.19.3
 npm install -D prisma tsx
 
-# Initialize Prisma with SQLite
-npx prisma init --datasource-provider sqlite
+# Initialize Prisma with PostgreSQL
+npx prisma init --datasource-provider postgresql
 ```
 
 Replace `prisma/schema.prisma` with the schema below, add `.env`:
 
 ```env
-DATABASE_URL="file:./dev.db"
+DATABASE_URL="postgresql://USER:PASSWORD@YOUR-NEON-POOLER-HOST/neondb?sslmode=require"
+DIRECT_URL="postgresql://USER:PASSWORD@YOUR-NEON-DIRECT-HOST/neondb?sslmode=require"
 AUTH_SECRET="a-long-random-secret-at-least-32-characters"
 CORS_ALLOWED_ORIGINS="http://localhost:3000"
 ```
@@ -325,7 +338,7 @@ curl -s http://localhost:3000/api/health
 
 ## Notes
 
-- Pages that read data are marked `export const dynamic = "force-dynamic"` so fresh SQLite data is always served (and production builds don't query during prerender).
+- Pages that read data are marked `export const dynamic = "force-dynamic"` so fresh PostgreSQL data is always served (and production builds don't query during prerender).
 - Mutations do not call `revalidatePath`; since every route is dynamic there is nothing cached to invalidate. After a successful action the client calls `router.refresh()` via `useSuccessRefresh`, which re-renders the page from the database.
 - A **root-level `loading.tsx` must not be added**: with a dynamic root page it prevents the router from committing refreshed payloads, so new rows would not appear after saving until a full reload.
 - Money uses `Float` as specified; amounts are rounded to cents in the action layer.

@@ -2,7 +2,7 @@
   "name": "rently",
   "version": "1.0.0",
   "private": true,
-  "description": "Rental management system built with Next.js, Prisma and SQLite",
+  "description": "Rental management system built with Next.js, Prisma and Neon PostgreSQL",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -17,6 +17,7 @@
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@prisma/adapter-neon": "^6.19.3",
     "@prisma/client": "6.19.3",
     "lucide-react": "^1.89.0",
     "next": "15.5.29",

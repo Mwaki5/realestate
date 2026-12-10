@@ -1,14 +1,13 @@
-// Prisma schema for the Rental Management System.
-// SQLite is used for local development; all relations use cascade deletes so
-// removing a parent record cannot leave orphaned rows behind.
+
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model User {
@@ -71,7 +70,6 @@ model Lease {
   unitId        String
   tenantId      String
   createdAt     DateTime @default(now())
-
   unit     Unit      @relation(fields: [unitId], references: [id], onDelete: Cascade)
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   payments Payment[]
@@ -80,6 +78,7 @@ model Lease {
   @@index([tenantId])
   @@index([isActive])
 }
+
 
 model Payment {
   id          String   @id @default(cuid())
@@ -97,3 +96,6 @@ model Payment {
   @@index([monthFor])
   @@index([paymentDate])
 }
+
+
+
