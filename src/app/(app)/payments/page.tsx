@@ -33,6 +33,7 @@ import {
 } from "@/lib/format";
 import { roundMoney } from "@/lib/forms";
 import { prisma } from "@/lib/prisma";
+import { requireOwnerSession } from "@/lib/auth/session-server";
 
 export const dynamic = "force-dynamic";
 
@@ -44,11 +45,13 @@ export default async function PaymentsPage({
   searchParams: Promise<{ month?: string | string[]; property?: string | string[] }>;
 }) {
   const params = await searchParams;
+  const { ownerId } = await requireOwnerSession();
   const rawMonth = typeof params.month === "string" ? params.month : "";
   const month = parseMonthKey(rawMonth) ? rawMonth : currentMonthKey();
   const parsedMonth = parseMonthKey(month)!;
 
   const properties = await prisma.property.findMany({
+    where: { ownerId },
     orderBy: { name: "asc" },
     select: { id: true, name: true },
   });
@@ -69,14 +72,24 @@ export default async function PaymentsPage({
   const leaseWhere: Prisma.LeaseWhereInput = {
     startDate: { lte: monthEnd },
     endDate: { gte: monthStart },
-    ...(propertyId !== "all" ? { unit: { propertyId } } : {}),
+    unit: {
+      property: {
+        ownerId,
+        ...(propertyId !== "all" ? { id: propertyId } : {}),
+      },
+    },
   };
 
   const paymentWhere: Prisma.PaymentWhereInput = {
     monthFor: month,
-    ...(propertyId !== "all"
-      ? { lease: { unit: { propertyId } } }
-      : {}),
+    lease: {
+      unit: {
+        property: {
+          ownerId,
+          ...(propertyId !== "all" ? { id: propertyId } : {}),
+        },
+      },
+    },
   };
 
   const [leases, ledger, activeLeases] = await Promise.all([
@@ -110,7 +123,12 @@ export default async function PaymentsPage({
     prisma.lease.findMany({
       where: {
         isActive: true,
-        ...(propertyId !== "all" ? { unit: { propertyId } } : {}),
+        unit: {
+          property: {
+            ownerId,
+            ...(propertyId !== "all" ? { id: propertyId } : {}),
+          },
+        },
       },
       include: {
         tenant: { select: { fullName: true } },

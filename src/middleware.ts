@@ -13,7 +13,7 @@ import {
  * - `/api/health` and the JSON login endpoint stay public.
  */
 
-const PUBLIC_PAGES = new Set(["/login"]);
+const PUBLIC_PAGES = new Set(["/login", "/register"]);
 const PUBLIC_API = new Set(["/api/health", "/api/auth/login"]);
 
 function allowedOrigins(): string[] {
@@ -132,13 +132,6 @@ export async function middleware(request: NextRequest) {
   }
 
   if (PUBLIC_PAGES.has(pathname)) {
-    if (session) {
-      return finish(
-        request,
-        NextResponse.redirect(new URL("/", request.url)),
-        isApi,
-      );
-    }
     return finish(request, NextResponse.next(), isApi);
   }
 

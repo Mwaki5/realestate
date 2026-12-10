@@ -13,7 +13,10 @@ Built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS v4**, **P
 - **Tenants** — searchable directory with full CRUD, active-lease column, tenant detail page with lease and payment history.
 - **Leases** — assign only vacant units; creation uses a Prisma `$transaction` (with an atomic conditional unit claim) so a unit can never be double-booked; ending a lease archives it and returns the unit to `VACANT`.
 - **Payments** — record rent against active leases, filter by month and property, and see rent due vs. paid vs. outstanding for every lease in the selected month.
-- **Authentication** — JWT login with hashed passwords, httpOnly session cookies, protected routes via middleware, role labels (`ADMIN`/`MANAGER`) and throttled sign-in attempts.
+- **Rental owner onboarding** — owners can register, but all owner accounts remain blocked until a super admin approves them.
+- **Super-admin console** — review registrations, approve or reject owners, and suspend approved accounts.
+- **Owner data isolation** — each rental owner can only access their own properties, tenants, leases and payments.
+- **Authentication** — JWT login with hashed passwords, httpOnly session cookies, protected routes via middleware, owner/super-admin roles and throttled sign-in attempts.
 - **API security** — CORS allow-list for `/api/*`, Bearer token support, and hardened security headers (CSP, HSTS, frame protection, nosniff, referrer and permissions policies).
 - **Server Actions everywhere** — all mutations are validated server-side with Zod, return inline field errors, and refresh the server-rendered data once they succeed.
 - **Seed data** — 3 properties, 13 units, 12 tenants, 12 leases and 41 payments, generated relative to today's date.
@@ -25,9 +28,10 @@ Built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS v4**, **P
 1. Create a Neon project and database. Choose a region near your Vercel deployment.
 2. In Neon, copy both connection strings: the **pooled** string for application traffic and the **direct** string for Prisma CLI commands. The pooled hostname includes `-pooler`.
 3. Copy `.env.example` to `.env` and replace the example values with the connection strings from Neon. Keep `DATABASE_URL` pooled and `DIRECT_URL` direct.
-4. Create the tables with `npx prisma db push`. To add sample data locally, run `npm run db:seed`; do not seed a production database because it inserts demo accounts and data.
-5. In Vercel, add `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`, and `CORS_ALLOWED_ORIGINS` under **Project Settings → Environment Variables**. Use the same pooled/direct URLs, generate a unique 32+ character `AUTH_SECRET`, and set `CORS_ALLOWED_ORIGINS` to your deployed site origin (for example, `https://your-app.vercel.app`).
-6. Redeploy the Vercel project.
+4. Create the tables with `npx prisma db push`. Set `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` in your local `.env`, then run `npm run db:bootstrap-super-admin` against the intended Neon database.
+5. To add sample data locally, run `npm run db:seed`; do not seed a production database because it inserts demo accounts and data.
+6. In Vercel, add `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`, and `CORS_ALLOWED_ORIGINS` under **Project Settings → Environment Variables**. Use the same pooled/direct URLs, generate a unique 32+ character `AUTH_SECRET`, and set `CORS_ALLOWED_ORIGINS` to your deployed site origin (for example, `https://your-app.vercel.app`).
+7. Redeploy the Vercel project.
 
 The existing local SQLite database is not copied to Neon by this change; a new Neon database starts empty. Never commit `.env` or paste database connection strings into chat. If Vercel reports a database connection error, verify both URLs are copied fully and that the pooled hostname includes `-pooler`.
 
@@ -48,10 +52,13 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 # 3. Create the PostgreSQL tables in Neon
 npx prisma db push
 
-# 4. Optional: load demo data into a development database only
+# 4. Create the initial super-admin account
+npm run db:bootstrap-super-admin
+
+# 5. Optional: load demo data into a development database only
 npm run db:seed
 
-# 5. Start the dev server
+# 6. Start the dev server
 npm run dev
 ```
 
@@ -59,8 +66,10 @@ Open <http://localhost:3000> and sign in with a seeded account:
 
 | Role | Email | Password |
 | --- | --- | --- |
-| Admin | `admin@rently.app` | `rently-admin-2026` |
+| Rental owner | `owner@rently.app` | `rently-owner-2026` |
 | Manager | `manager@rently.app` | `rently-manager-2026` |
+
+The super-admin login uses `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` from `.env`. New owner registrations remain pending until approved from `/super-admin/owners`.
 
 > If PowerShell blocks npm scripts (`npm.ps1 cannot be loaded`), use `npm.cmd` instead — e.g. `npm.cmd install`, `npm.cmd run dev` — or run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
 
@@ -75,6 +84,7 @@ Open <http://localhost:3000> and sign in with a seeded account:
 | `npm run db:push`   | Sync `prisma/schema.prisma` to PostgreSQL           |
 | `npm run db:seed`   | Reset and seed demo data (destructive)             |
 | `npm run db:reset`  | Force-reset the schema and seed again              |
+| `npm run db:bootstrap-super-admin` | Create the initial super admin or promote the legacy ADMIN account |
 | `npx prisma studio` | Browse the database in Prisma Studio               |
 
 ---
@@ -94,6 +104,7 @@ cd rental-management
 # Application dependencies
 npm install @prisma/client lucide-react zod
 npm install @prisma/adapter-neon@6.19.3
+npm install dotenv
 npm install -D prisma tsx
 
 # Initialize Prisma with PostgreSQL
@@ -107,6 +118,8 @@ DATABASE_URL="postgresql://USER:PASSWORD@YOUR-NEON-POOLER-HOST/neondb?sslmode=re
 DIRECT_URL="postgresql://USER:PASSWORD@YOUR-NEON-DIRECT-HOST/neondb?sslmode=require"
 AUTH_SECRET="a-long-random-secret-at-least-32-characters"
 CORS_ALLOWED_ORIGINS="http://localhost:3000"
+SUPER_ADMIN_EMAIL="admin@example.com"
+SUPER_ADMIN_PASSWORD="replace-with-a-unique-12-character-password"
 ```
 
 Authentication uses only Node/Web platform APIs (`node:crypto` scrypt for passwords, Web Crypto HMAC for JWTs), so no extra auth packages are required.
@@ -118,6 +131,7 @@ Add the Prisma seed hook and scripts to `package.json`:
   "scripts": {
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
+    "db:bootstrap-super-admin": "tsx prisma/bootstrap-super-admin.ts",
     "db:reset": "prisma db push --force-reset && tsx prisma/seed.ts"
   },
   "prisma": { "seed": "tsx prisma/seed.ts" }
@@ -145,12 +159,28 @@ model User {
   email        String    @unique
   name         String
   passwordHash String
-  role         String    @default("ADMIN") // ADMIN | MANAGER
+  role         String    @default("OWNER") // SUPER_ADMIN | OWNER | MANAGER
   isActive     Boolean   @default(true)
   lastLoginAt  DateTime?
   createdAt    DateTime  @default(now())
+  ownerId      String?
+  owner        RentalOwner? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
 
   @@index([isActive])
+  @@index([ownerId])
+}
+
+model RentalOwner {
+  id           String     @id @default(cuid())
+  businessName String
+  status       String     @default("PENDING") // PENDING | APPROVED | REJECTED
+  createdAt    DateTime   @default(now())
+  approvedAt   DateTime?
+  users        User[]
+  properties   Property[]
+  tenants      Tenant[]
+
+  @@index([status, createdAt])
 }
 
 model Property {
@@ -159,7 +189,11 @@ model Property {
   address     String
   description String?
   createdAt   DateTime @default(now())
+  ownerId     String?
+  owner       RentalOwner? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   units       Unit[]
+
+  @@index([ownerId])
 }
 
 model Unit {
@@ -180,11 +214,16 @@ model Unit {
 model Tenant {
   id        String   @id @default(cuid())
   fullName  String
-  email     String   @unique
+  email     String
   phone     String
   idNumber  String?
   createdAt DateTime @default(now())
+  ownerId   String?
+  owner     RentalOwner? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   leases    Lease[]
+
+  @@unique([ownerId, email])
+  @@index([ownerId])
 }
 
 model Lease {
@@ -224,7 +263,7 @@ model Payment {
 }
 ```
 
-Relations cascade from Property → Unit → Lease → Payment and from Tenant → Lease → Payment.
+Each rental owner owns a separate portfolio; properties and tenants are scoped to that owner. Relations cascade from Property → Unit → Lease → Payment and from Tenant → Lease → Payment.
 
 ---
 
@@ -238,6 +277,7 @@ src/
   middleware.ts          # JWT gate, CORS and security headers
   actions/               # "use server" mutation layer
     auth.ts              # login / logout
+    owners.ts            # super-admin owner approval and suspension
     properties.ts        # create / update / delete
     units.ts             # create / update / delete / set status
     tenants.ts           # create / update / delete
@@ -247,13 +287,16 @@ src/
     layout.tsx           # <html>/<body> shell
     login/page.tsx       # sign-in screen
     (app)/               # authenticated area
-      layout.tsx         # sidebar + requireSession()
+      layout.tsx         # owner sidebar + requireOwnerSession()
       page.tsx           # dashboard
       properties/page.tsx
       tenants/page.tsx
       tenants/[id]/page.tsx
       leases/page.tsx
       payments/page.tsx
+    (super-admin)/
+      super-admin/owners/page.tsx
+    register/page.tsx    # rental owner registration
     api/
       auth/login/route.ts # JSON login → Bearer JWT
       health/route.ts     # public liveness probe
@@ -272,7 +315,7 @@ src/
   lib/
     auth/
       session.ts         # edge-safe JWT sign/verify + safe redirects
-      session-server.ts  # cookie helpers + requireSession()
+      session-server.ts  # current-user checks + role guards
       password.ts        # scrypt hash / verify
       credentials.ts     # timing-safe credential check
       rate-limit.ts      # sign-in throttling
@@ -289,9 +332,13 @@ src/
 
 ## Authentication & security
 
-**Browser sessions.** Sign-in verifies the password with scrypt, then issues an HS256 JWT (`sub`, `email`, `name`, `role`, `iss`, `aud`, `exp`) stored in the `rently_session` cookie. The cookie is `httpOnly`, `SameSite=Lax`, `Secure` in production, and expires after 7 days. No token is ever exposed to JavaScript.
+**Browser sessions.** Sign-in verifies the password with scrypt, then issues an HS256 JWT (`sub`, `email`, `name`, `role`, `ownerId`, `iss`, `aud`, `exp`) stored in the `rently_session` cookie. The cookie is `httpOnly`, `SameSite=Lax`, `Secure` in production, and expires after 7 days. No token is ever exposed to JavaScript.
 
-**Route protection.** `src/middleware.ts` verifies the JWT on every page and API request. Unauthenticated page requests redirect to `/login?next=…` (the `next` value is sanitised to internal paths only), while API requests receive `401 JSON`. Every mutation action also calls `requireSession()` as defence in depth.
+**Owner approval and access.** New registrations create a pending owner account and do not receive a session. Only a super admin can approve or reject owners at `/super-admin/owners`. Each authenticated request rechecks the account and approval state; rental pages and server actions scope every record to the approved owner's ID.
+
+**Super-admin bootstrap.** Set `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` in the private `.env`, then run `npm run db:bootstrap-super-admin` after `npx prisma db push`. This promotes the matching legacy `ADMIN` account or creates a new super admin. Existing unassigned properties and tenants are attached to a separate approved “Existing Rental Portfolio” owner through a legacy `MANAGER` account.
+
+**Route protection.** `src/middleware.ts` verifies the JWT on every page and API request. Unauthenticated page requests redirect to `/login?next=…` (the `next` value is sanitised to internal paths only), while API requests receive `401 JSON`. Every rental mutation requires an approved owner session; approval actions require a super-admin session.
 
 **Passwords.** Stored as `scrypt$N$r$p$salt$hash` using Node's memory-hard scrypt (`N=16384`, `r=8`, `p=1`). Verification is timing-safe, and unknown emails are compared against a dummy hash to avoid account enumeration.
 
@@ -301,7 +348,7 @@ src/
 # 1. Exchange credentials for a Bearer JWT
 curl -s http://localhost:3000/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"admin@rently.app","password":"rently-admin-2026"}'
+  -d '{"email":"owner@rently.app","password":"rently-owner-2026"}'
 
 # 2. Use the token (also works with the session cookie)
 curl -s http://localhost:3000/api/me \

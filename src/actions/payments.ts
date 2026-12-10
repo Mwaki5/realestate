@@ -6,7 +6,7 @@ import {
   zodFieldErrors,
   type ActionState,
 } from "@/lib/action-state";
-import { requireSession } from "@/lib/auth/session-server";
+import { requireOwnerSession } from "@/lib/auth/session-server";
 import { fieldValue, roundMoney } from "@/lib/forms";
 import {
   formatCurrency,
@@ -21,7 +21,7 @@ export async function createPayment(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireSession();
+  const { ownerId } = await requireOwnerSession();
 
   const parsed = paymentSchema.safeParse({
     leaseId: fieldValue(formData, "leaseId"),
@@ -49,11 +49,20 @@ export async function createPayment(
       where: { id: data.leaseId },
       include: {
         tenant: { select: { fullName: true } },
-        unit: { select: { unitNumber: true, rentAmount: true } },
+        unit: {
+          select: {
+            unitNumber: true,
+            rentAmount: true,
+            property: { select: { ownerId: true } },
+          },
+        },
       },
     });
 
     if (!lease) return errorState("The selected lease no longer exists.");
+    if (lease.unit.property.ownerId !== ownerId) {
+      return errorState("The selected lease no longer exists.");
+    }
     if (!lease.isActive) {
       return errorState(
         "Payments can only be recorded against an active lease.",

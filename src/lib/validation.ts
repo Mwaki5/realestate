@@ -138,6 +138,31 @@ export const loginSchema = z.object({
 
 export type LoginInput = z.infer<typeof loginSchema>;
 
+export const ownerRegistrationSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Your name must be at least 2 characters.")
+    .max(100, "Your name must be 100 characters or fewer."),
+  businessName: z
+    .string()
+    .trim()
+    .min(2, "Enter your rental business or portfolio name.")
+    .max(120, "Business name must be 120 characters or fewer."),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email("Enter a valid email address.")
+    .max(150, "Email must be 150 characters or fewer."),
+  password: z
+    .string()
+    .min(12, "Password must be at least 12 characters.")
+    .max(200, "Password must be 200 characters or fewer."),
+});
+
+export type OwnerRegistrationInput = z.infer<typeof ownerRegistrationSchema>;
+
 export const credentialsSchema = loginSchema.pick({ email: true, password: true });
 
 export type CredentialsInput = z.infer<typeof credentialsSchema>;

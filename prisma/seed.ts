@@ -4,10 +4,10 @@
  * Run with: npm run db:seed
  * The script is destructive: it clears the existing tables first.
  */
-import { PrismaClient } from "@prisma/client";
+import "dotenv/config";
+import { prisma } from "../src/lib/prisma";
 import { hashPassword } from "../src/lib/auth/password";
 
-const prisma = new PrismaClient();
 const now = new Date();
 
 function addDays(base: Date, days: number): Date {
@@ -290,14 +290,22 @@ async function main() {
   await prisma.tenant.deleteMany();
   await prisma.unit.deleteMany();
   await prisma.property.deleteMany();
-  await prisma.user.deleteMany();
+  await prisma.user.deleteMany({ where: { role: { not: "SUPER_ADMIN" } } });
+  await prisma.rentalOwner.deleteMany();
 
+  const demoOwner = await prisma.rentalOwner.create({
+    data: {
+      businessName: "Rently Demo Rentals",
+      status: "APPROVED",
+      approvedAt: now,
+    },
+  });
   const users = [
     {
-      email: "admin@rently.app",
+      email: "owner@rently.app",
       name: "Alex Morgan",
-      role: "ADMIN",
-      password: "rently-admin-2026",
+      role: "OWNER",
+      password: "rently-owner-2026",
     },
     {
       email: "manager@rently.app",
@@ -314,6 +322,7 @@ async function main() {
         name: user.name,
         role: user.role,
         passwordHash: await hashPassword(user.password),
+        ownerId: demoOwner.id,
       },
     });
   }
@@ -327,6 +336,7 @@ async function main() {
         name: property.name,
         address: property.address,
         description: property.description,
+        ownerId: demoOwner.id,
       },
     });
 
@@ -347,7 +357,9 @@ async function main() {
 
   const tenantIds = new Map<string, string>();
   for (const tenant of tenantSeed) {
-    const created = await prisma.tenant.create({ data: tenant });
+    const created = await prisma.tenant.create({
+      data: { ...tenant, ownerId: demoOwner.id },
+    });
     tenantIds.set(tenant.email, created.id);
   }
 

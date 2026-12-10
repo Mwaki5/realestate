@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  ShieldCheck,
   Users,
   Wallet,
   X,
@@ -25,17 +26,28 @@ const navigation = [
   { href: "/payments", label: "Payments", icon: Wallet },
 ];
 
+const adminNavigation = [
+  { href: "/super-admin/owners", label: "Rental owners", icon: ShieldCheck },
+];
+
 function isActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+function NavLinks({
+  user,
+  onNavigate,
+}: {
+  user: SessionUser;
+  onNavigate?: () => void;
+}) {
   const pathname = usePathname();
+  const items = user.role === "SUPER_ADMIN" ? adminNavigation : navigation;
 
   return (
     <nav className="flex-1 space-y-1 px-3 py-6" aria-label="Main navigation">
-      {navigation.map((item) => {
+      {items.map((item) => {
         const active = isActive(pathname, item.href);
         const Icon = item.icon;
 
@@ -145,7 +157,7 @@ export function Sidebar({ user }: { user: SessionUser }) {
         <div className="flex h-16 items-center border-b border-white/5 px-6">
           <Brand />
         </div>
-        <NavLinks />
+        <NavLinks user={user} />
         <AccountPanel user={user} />
       </aside>
 
@@ -183,7 +195,10 @@ export function Sidebar({ user }: { user: SessionUser }) {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <NavLinks onNavigate={() => setMobileOpen(false)} />
+            <NavLinks
+              user={user}
+              onNavigate={() => setMobileOpen(false)}
+            />
             <AccountPanel user={user} />
           </div>
         </div>

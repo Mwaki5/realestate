@@ -1,12 +1,12 @@
 import { Sidebar } from "@/components/Sidebar";
-import { requireSession } from "@/lib/auth/session-server";
+import { requireOwnerSession } from "@/lib/auth/session-server";
 
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const user = await requireSession();
+  const user = await requireOwnerSession();
 
   return (
     <>

@@ -21,6 +21,7 @@ export type SessionUser = {
   email: string;
   name: string;
   role: string;
+  ownerId: string | null;
 };
 
 type TokenPayload = SessionUser & {
@@ -135,7 +136,8 @@ export async function verifySessionToken(
       typeof payload.id !== "string" ||
       typeof payload.email !== "string" ||
       typeof payload.name !== "string" ||
-      typeof payload.role !== "string"
+      typeof payload.role !== "string" ||
+      (typeof payload.ownerId !== "string" && payload.ownerId !== null)
     ) {
       return null;
     }
@@ -145,6 +147,7 @@ export async function verifySessionToken(
       email: payload.email,
       name: payload.name,
       role: payload.role,
+      ownerId: payload.ownerId,
     };
   } catch {
     return null;

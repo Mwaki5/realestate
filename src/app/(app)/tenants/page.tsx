@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/styles";
 import { cn, initials } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
+import { requireOwnerSession } from "@/lib/auth/session-server";
 
 export const dynamic = "force-dynamic";
 
@@ -27,17 +28,21 @@ export default async function TenantsPage({
 }) {
   const params = await searchParams;
   const query = typeof params.q === "string" ? params.q.trim() : "";
+  const { ownerId } = await requireOwnerSession();
 
   const tenants = await prisma.tenant.findMany({
-    where: query
-      ? {
+    where: {
+      ownerId,
+      ...(query
+        ? {
           OR: [
             { fullName: { contains: query } },
             { email: { contains: query } },
             { phone: { contains: query } },
           ],
         }
-      : undefined,
+        : {}),
+    },
     orderBy: { createdAt: "desc" },
     include: {
       leases: {

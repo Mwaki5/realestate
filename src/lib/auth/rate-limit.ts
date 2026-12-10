@@ -1,5 +1,5 @@
 /**
- * Small in-process throttle for sign-in attempts.
+ * Small in-process throttle for sign-in and registration attempts.
  *
  * This protects a single server instance from password guessing. For a
  * multi-instance deployment, back it with a shared store (Redis, Upstash, ...).

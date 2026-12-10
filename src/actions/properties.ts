@@ -6,7 +6,7 @@ import {
   zodFieldErrors,
   type ActionState,
 } from "@/lib/action-state";
-import { requireSession } from "@/lib/auth/session-server";
+import { requireOwnerSession } from "@/lib/auth/session-server";
 import { fieldValue } from "@/lib/forms";
 import { prisma } from "@/lib/prisma";
 import { prismaErrorMessage } from "@/lib/prisma-errors";
@@ -16,7 +16,7 @@ export async function createProperty(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireSession();
+  const { ownerId } = await requireOwnerSession();
 
   const parsed = propertySchema.safeParse({
     name: fieldValue(formData, "name"),
@@ -32,7 +32,9 @@ export async function createProperty(
   }
 
   try {
-    await prisma.property.create({ data: parsed.data });
+    await prisma.property.create({
+      data: { ...parsed.data, ownerId },
+    });
   } catch (error) {
     return errorState(
       prismaErrorMessage(error, "Could not create the property. Please try again."),
@@ -46,7 +48,7 @@ export async function updateProperty(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireSession();
+  const { ownerId } = await requireOwnerSession();
 
   const id = fieldValue(formData, "id");
   if (!id) return errorState("Missing property reference.");
@@ -63,6 +65,12 @@ export async function updateProperty(
       zodFieldErrors(parsed.error),
     );
   }
+
+  const property = await prisma.property.findFirst({
+    where: { id, ownerId },
+    select: { id: true },
+  });
+  if (!property) return errorState("This property no longer exists.");
 
   try {
     await prisma.property.update({ where: { id }, data: parsed.data });
@@ -79,13 +87,13 @@ export async function deleteProperty(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireSession();
+  const { ownerId } = await requireOwnerSession();
 
   const id = fieldValue(formData, "id");
   if (!id) return errorState("Missing property reference.");
 
   const property = await prisma.property.findUnique({
-    where: { id },
+    where: { id, ownerId },
     select: { name: true },
   });
   if (!property) return errorState("This property no longer exists.");

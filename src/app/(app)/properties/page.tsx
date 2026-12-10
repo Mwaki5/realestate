@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/styles";
 import { cn, formatCurrency } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
+import { requireOwnerSession } from "@/lib/auth/session-server";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,9 @@ function PropertyStat({ label, value }: { label: string; value: string }) {
 }
 
 export default async function PropertiesPage() {
+  const { ownerId } = await requireOwnerSession();
   const properties = await prisma.property.findMany({
+    where: { ownerId },
     orderBy: { createdAt: "asc" },
     include: {
       units: {

@@ -6,7 +6,7 @@ import {
   zodFieldErrors,
   type ActionState,
 } from "@/lib/action-state";
-import { requireSession } from "@/lib/auth/session-server";
+import { requireOwnerSession } from "@/lib/auth/session-server";
 import { isUnitStatus, UNIT_STATUS_LABELS } from "@/lib/constants";
 import { fieldValue } from "@/lib/forms";
 import { parseDateInput } from "@/lib/format";
@@ -20,7 +20,7 @@ export async function createLease(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireSession();
+  const { ownerId } = await requireOwnerSession();
 
   const parsed = leaseSchema.safeParse({
     unitId: fieldValue(formData, "unitId"),
@@ -44,10 +44,13 @@ export async function createLease(
     await prisma.$transaction(async (tx) => {
       const unit = await tx.unit.findUnique({
         where: { id: data.unitId },
-        include: { property: { select: { name: true } } },
+        include: { property: { select: { name: true, ownerId: true } } },
       });
 
       if (!unit) throw new LeaseError("The selected unit no longer exists.");
+      if (unit.property.ownerId !== ownerId) {
+        throw new LeaseError("The selected unit no longer exists.");
+      }
 
       const statusLabel = isUnitStatus(unit.status)
         ? UNIT_STATUS_LABELS[unit.status].toLowerCase()
@@ -71,9 +74,12 @@ export async function createLease(
 
       const tenant = await tx.tenant.findUnique({
         where: { id: data.tenantId },
-        select: { fullName: true },
+        select: { fullName: true, ownerId: true },
       });
       if (!tenant) throw new LeaseError("The selected tenant no longer exists.");
+      if (tenant.ownerId !== ownerId) {
+        throw new LeaseError("The selected tenant no longer exists.");
+      }
 
       const tenantLease = await tx.lease.findFirst({
         where: { tenantId: data.tenantId, isActive: true },
@@ -124,7 +130,7 @@ export async function terminateLease(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireSession();
+  const { ownerId } = await requireOwnerSession();
 
   const id = fieldValue(formData, "id");
   if (!id) return errorState("Missing lease reference.");
@@ -137,11 +143,19 @@ export async function terminateLease(
         where: { id },
         include: {
           tenant: { select: { fullName: true } },
-          unit: { select: { unitNumber: true } },
+          unit: {
+            select: {
+              unitNumber: true,
+              property: { select: { ownerId: true } },
+            },
+          },
         },
       });
 
       if (!lease) throw new LeaseError("This lease no longer exists.");
+      if (lease.unit.property.ownerId !== ownerId) {
+        throw new LeaseError("This lease no longer exists.");
+      }
       if (!lease.isActive) throw new LeaseError("This lease has already ended.");
 
       const todayIso = new Date().toISOString().slice(0, 10);

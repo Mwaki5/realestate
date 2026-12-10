@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Building2, Check, ShieldCheck } from "lucide-react";
 import { LoginForm } from "@/components/auth/LoginForm";
@@ -20,7 +21,10 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ next?: string | string[] }>;
 }) {
-  if (await getSession()) redirect("/");
+  const session = await getSession();
+  if (session) {
+    redirect(session.role === "SUPER_ADMIN" ? "/super-admin/owners" : "/");
+  }
 
   const params = await searchParams;
   const next = safeNextPath(params.next);
@@ -110,12 +114,14 @@ export default async function LoginPage({
             </div>
           </div>
 
-          <div className="mt-5 rounded-xl border border-slate-200 bg-white/60 px-4 py-3 text-xs text-slate-600 backdrop-blur">
-            <p className="font-semibold text-slate-700">Seeded demo accounts</p>
-            <div className="mt-1.5 grid gap-1 font-mono text-[11px] text-slate-500">
-              <p>admin@rently.app · rently-admin-2026</p>
-              <p>manager@rently.app · rently-manager-2026</p>
-            </div>
+          <div className="mt-5 text-center text-sm text-slate-500">
+            New rental owner?{" "}
+            <Link
+              href="/register"
+              className="font-semibold text-indigo-600 hover:text-indigo-500"
+            >
+              Request access
+            </Link>
           </div>
         </div>
       </main>

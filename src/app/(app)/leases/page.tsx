@@ -26,18 +26,20 @@ import {
   initials,
 } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
+import { requireOwnerSession } from "@/lib/auth/session-server";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Leases" };
 
 export default async function LeasesPage() {
+  const { ownerId } = await requireOwnerSession();
   const in90Days = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
 
   const [activeLeases, historicalLeases, vacantUnits, tenants] =
     await Promise.all([
       prisma.lease.findMany({
-        where: { isActive: true },
+        where: { isActive: true, unit: { property: { ownerId } } },
         orderBy: { endDate: "asc" },
         include: {
           tenant: true,
@@ -46,7 +48,7 @@ export default async function LeasesPage() {
         },
       }),
       prisma.lease.findMany({
-        where: { isActive: false },
+        where: { isActive: false, unit: { property: { ownerId } } },
         orderBy: { endDate: "desc" },
         take: 20,
         include: {
@@ -56,10 +58,11 @@ export default async function LeasesPage() {
         },
       }),
       prisma.unit.findMany({
-        where: { status: "VACANT" },
+        where: { status: "VACANT", property: { ownerId } },
         include: { property: true },
       }),
       prisma.tenant.findMany({
+        where: { ownerId },
         orderBy: { fullName: "asc" },
         select: { id: true, fullName: true, email: true },
       }),

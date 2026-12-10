@@ -1,5 +1,3 @@
-
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -11,25 +9,45 @@ datasource db {
 }
 
 model User {
-  id           String    @id @default(cuid())
-  email        String    @unique
+  id           String       @id @default(cuid())
+  email        String       @unique
   name         String
   passwordHash String
-  role         String    @default("ADMIN") // ADMIN | MANAGER
-  isActive     Boolean   @default(true)
+  role         String       @default("OWNER") // SUPER_ADMIN | OWNER | MANAGER
+  isActive     Boolean      @default(true)
   lastLoginAt  DateTime?
-  createdAt    DateTime  @default(now())
+  createdAt    DateTime     @default(now())
+  ownerId      String?
+  owner        RentalOwner? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
 
   @@index([isActive])
+  @@index([ownerId])
+}
+
+model RentalOwner {
+  id           String     @id @default(cuid())
+  businessName String
+  status       String     @default("PENDING") // PENDING | APPROVED | REJECTED
+  createdAt    DateTime   @default(now())
+  approvedAt   DateTime?
+  users        User[]
+  properties   Property[]
+  tenants      Tenant[]
+
+  @@index([status, createdAt])
 }
 
 model Property {
-  id          String   @id @default(cuid())
+  id          String       @id @default(cuid())
   name        String
   address     String
   description String?
-  createdAt   DateTime @default(now())
+  createdAt   DateTime     @default(now())
+  ownerId     String?
+  owner       RentalOwner? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   units       Unit[]
+
+  @@index([ownerId])
 }
 
 model Unit {
@@ -50,35 +68,38 @@ model Unit {
 }
 
 model Tenant {
-  id        String   @id @default(cuid())
+  id        String       @id @default(cuid())
   fullName  String
-  email     String   @unique
+  email     String
   phone     String
   idNumber  String?
-  createdAt DateTime @default(now())
+  createdAt DateTime     @default(now())
+  ownerId   String?
+  owner     RentalOwner? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   leases    Lease[]
 
+  @@unique([ownerId, email])
   @@index([fullName])
+  @@index([ownerId])
 }
 
 model Lease {
-  id            String   @id @default(cuid())
+  id            String    @id @default(cuid())
   startDate     DateTime
   endDate       DateTime
   depositAmount Float
-  isActive      Boolean  @default(true)
+  isActive      Boolean   @default(true)
   unitId        String
   tenantId      String
-  createdAt     DateTime @default(now())
-  unit     Unit      @relation(fields: [unitId], references: [id], onDelete: Cascade)
-  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  payments Payment[]
+  createdAt     DateTime  @default(now())
+  unit          Unit      @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  payments      Payment[]
 
   @@index([unitId])
   @@index([tenantId])
   @@index([isActive])
 }
-
 
 model Payment {
   id          String   @id @default(cuid())
@@ -96,6 +117,3 @@ model Payment {
   @@index([monthFor])
   @@index([paymentDate])
 }
-
-
-

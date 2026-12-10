@@ -6,7 +6,7 @@ import {
   zodFieldErrors,
   type ActionState,
 } from "@/lib/action-state";
-import { requireSession } from "@/lib/auth/session-server";
+import { requireOwnerSession } from "@/lib/auth/session-server";
 import { fieldValue } from "@/lib/forms";
 import { prisma } from "@/lib/prisma";
 import {
@@ -29,7 +29,7 @@ export async function createUnit(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireSession();
+  const { ownerId } = await requireOwnerSession();
 
   const parsed = unitSchema.safeParse(unitPayload(formData));
   if (!parsed.success) {
@@ -40,7 +40,7 @@ export async function createUnit(
   }
 
   const property = await prisma.property.findUnique({
-    where: { id: parsed.data.propertyId },
+    where: { id: parsed.data.propertyId, ownerId },
     select: { id: true },
   });
   if (!property) return errorState("The selected property no longer exists.");
@@ -65,7 +65,7 @@ export async function updateUnit(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireSession();
+  const { ownerId } = await requireOwnerSession();
 
   const id = fieldValue(formData, "id");
   if (!id) return errorState("Missing unit reference.");
@@ -80,9 +80,22 @@ export async function updateUnit(
 
   const unit = await prisma.unit.findUnique({
     where: { id },
-    select: { unitNumber: true },
+    select: { unitNumber: true, propertyId: true },
   });
   if (!unit) return errorState("This unit no longer exists.");
+
+  const [property, ownedUnit] = await Promise.all([
+    prisma.property.findUnique({
+      where: { id: parsed.data.propertyId, ownerId },
+      select: { id: true },
+    }),
+    prisma.unit.findFirst({
+      where: { id, property: { ownerId } },
+      select: { id: true },
+    }),
+  ]);
+  if (!property) return errorState("The selected property no longer exists.");
+  if (!ownedUnit) return errorState("This unit no longer exists.");
 
   if (parsed.data.status !== "OCCUPIED") {
     const activeLease = await prisma.lease.findFirst({
@@ -116,7 +129,7 @@ export async function setUnitStatus(
   unitId: string,
   status: string,
 ): Promise<ActionState> {
-  await requireSession();
+  const { ownerId } = await requireOwnerSession();
 
   if (!unitId) return errorState("Missing unit reference.");
 
@@ -125,9 +138,11 @@ export async function setUnitStatus(
 
   const unit = await prisma.unit.findUnique({
     where: { id: unitId },
-    select: { unitNumber: true },
+    select: { unitNumber: true, property: { select: { ownerId: true } } },
   });
-  if (!unit) return errorState("This unit no longer exists.");
+  if (!unit || unit.property.ownerId !== ownerId) {
+    return errorState("This unit no longer exists.");
+  }
 
   if (parsed.data !== "OCCUPIED") {
     const activeLease = await prisma.lease.findFirst({
@@ -161,13 +176,13 @@ export async function deleteUnit(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireSession();
+  const { ownerId } = await requireOwnerSession();
 
   const id = fieldValue(formData, "id");
   if (!id) return errorState("Missing unit reference.");
 
-  const unit = await prisma.unit.findUnique({
-    where: { id },
+  const unit = await prisma.unit.findFirst({
+    where: { id, property: { ownerId } },
     select: { unitNumber: true, _count: { select: { leases: true } } },
   });
   if (!unit) return errorState("This unit no longer exists.");

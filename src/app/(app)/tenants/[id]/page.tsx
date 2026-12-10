@@ -33,6 +33,7 @@ import {
 } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
 import { cn } from "@/lib/format";
+import { requireOwnerSession } from "@/lib/auth/session-server";
 
 export const dynamic = "force-dynamic";
 
@@ -44,9 +45,10 @@ export default async function TenantDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const { ownerId } = await requireOwnerSession();
 
   const tenant = await prisma.tenant.findUnique({
-    where: { id },
+    where: { id, ownerId },
     include: {
       leases: {
         orderBy: { startDate: "desc" },

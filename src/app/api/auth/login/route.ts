@@ -67,8 +67,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const user = await verifyCredentials(email, password);
-  if (!user) {
+  const result = await verifyCredentials(email, password);
+  if (!result) {
     registerFailure(key);
     return NextResponse.json(
       { error: "Incorrect email or password." },
@@ -77,14 +77,30 @@ export async function POST(request: Request) {
   }
 
   clearFailures(key);
-  const token = await signSessionToken(user);
+  if (result.status === "pending") {
+    return NextResponse.json(
+      { error: "Your registration is awaiting super-admin approval." },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+  if (result.status === "rejected") {
+    return NextResponse.json(
+      {
+        error:
+          "Your owner account is not approved or has been suspended. Contact support.",
+      },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const token = await signSessionToken(result.user);
 
   return NextResponse.json(
     {
       token,
       tokenType: "Bearer",
       expiresIn: SESSION_MAX_AGE_SECONDS,
-      user,
+      user: result.user,
     },
     { headers: { "Cache-Control": "no-store" } },
   );

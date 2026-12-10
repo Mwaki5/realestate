@@ -6,7 +6,7 @@ import {
   zodFieldErrors,
   type ActionState,
 } from "@/lib/action-state";
-import { requireSession } from "@/lib/auth/session-server";
+import { requireOwnerSession } from "@/lib/auth/session-server";
 import { fieldValue } from "@/lib/forms";
 import { prisma } from "@/lib/prisma";
 import {
@@ -28,7 +28,7 @@ export async function createTenant(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireSession();
+  const { ownerId } = await requireOwnerSession();
 
   const parsed = tenantSchema.safeParse(tenantPayload(formData));
   if (!parsed.success) {
@@ -39,7 +39,9 @@ export async function createTenant(
   }
 
   try {
-    await prisma.tenant.create({ data: parsed.data });
+    await prisma.tenant.create({
+      data: { ...parsed.data, ownerId },
+    });
   } catch (error) {
     if (isUniqueConstraintError(error)) {
       return errorState("A tenant with this email already exists.", {
@@ -58,7 +60,7 @@ export async function updateTenant(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireSession();
+  const { ownerId } = await requireOwnerSession();
 
   const id = fieldValue(formData, "id");
   if (!id) return errorState("Missing tenant reference.");
@@ -70,6 +72,12 @@ export async function updateTenant(
       zodFieldErrors(parsed.error),
     );
   }
+
+  const existingTenant = await prisma.tenant.findFirst({
+    where: { id, ownerId },
+    select: { id: true },
+  });
+  if (!existingTenant) return errorState("This tenant no longer exists.");
 
   try {
     await prisma.tenant.update({ where: { id }, data: parsed.data });
@@ -91,13 +99,13 @@ export async function deleteTenant(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireSession();
+  const { ownerId } = await requireOwnerSession();
 
   const id = fieldValue(formData, "id");
   if (!id) return errorState("Missing tenant reference.");
 
-  const tenant = await prisma.tenant.findUnique({
-    where: { id },
+  const tenant = await prisma.tenant.findFirst({
+    where: { id, ownerId },
     select: {
       fullName: true,
       _count: { select: { leases: { where: { isActive: true } } } },

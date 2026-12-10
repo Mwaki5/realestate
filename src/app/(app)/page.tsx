@@ -27,26 +27,33 @@ import { StatCard } from "@/components/ui/StatCard";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
 import { primaryButtonClass } from "@/components/ui/styles";
+import { requireOwnerSession } from "@/lib/auth/session-server";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: { absolute: "Dashboard · Rently" } };
 
 export default async function DashboardPage() {
+  const { ownerId } = await requireOwnerSession();
   const month = currentMonthKey();
   const in90Days = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
 
   const [propertyCount, units, monthAggregate, recentPayments, expiringLeases] =
     await Promise.all([
-      prisma.property.count(),
+      prisma.property.count({ where: { ownerId } }),
       prisma.unit.findMany({
+        where: { property: { ownerId } },
         select: { status: true, rentAmount: true },
       }),
       prisma.payment.aggregate({
-        where: { monthFor: month },
+        where: {
+          monthFor: month,
+          lease: { unit: { property: { ownerId } } },
+        },
         _sum: { amount: true },
       }),
       prisma.payment.findMany({
+        where: { lease: { unit: { property: { ownerId } } } },
         orderBy: [{ paymentDate: "desc" }, { createdAt: "desc" }],
         take: 6,
         include: {
@@ -67,6 +74,7 @@ export default async function DashboardPage() {
         where: {
           isActive: true,
           endDate: { gte: new Date(), lte: in90Days },
+          unit: { property: { ownerId } },
         },
         orderBy: { endDate: "asc" },
         take: 5,
