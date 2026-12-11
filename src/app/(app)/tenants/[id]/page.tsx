@@ -143,7 +143,7 @@ export default async function TenantDetailPage({
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <section className="card p-5">
           <div className="flex items-center gap-3">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-linear-to-br from-indigo-500 to-violet-600 text-sm font-bold text-white shadow-sm">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-700 text-sm font-bold text-white">
               {initials(tenant.fullName)}
             </span>
             <div className="min-w-0">

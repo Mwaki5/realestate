@@ -108,7 +108,7 @@ function NavLinks({
 function Brand({ tone = "dark" }: { tone?: "dark" | "light" }) {
   return (
     <Link href="/" className="flex items-center gap-3">
-      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-linear-to-br from-indigo-500 to-violet-600 shadow-lg shadow-indigo-950/40">
+      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-700">
         <Building2 className="h-5 w-5 text-white" />
       </span>
       <span className="flex flex-col leading-tight">
@@ -142,7 +142,7 @@ function AccountPanel({ user }: { user: SessionUser }) {
     <div className="border-t border-white/5 p-4">
       <div className="rounded-xl bg-white/5 p-3">
         <div className="flex items-center gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-indigo-500 to-violet-600 text-xs font-semibold text-white">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-700 text-xs font-semibold text-white">
             {initials(user.name)}
           </span>
           <div className="min-w-0">

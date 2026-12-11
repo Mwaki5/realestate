@@ -19,7 +19,7 @@ export default async function RegisterPage() {
     <main className="flex min-h-screen items-center justify-center px-4 py-12">
       <div className="w-full max-w-lg">
         <Link href="/login" className="mb-6 inline-flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-linear-to-br from-indigo-500 to-violet-600">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-700">
             <Building2 className="h-5 w-5 text-white" />
           </span>
           <span className="text-lg font-semibold text-slate-900">Rently</span>

@@ -28,17 +28,8 @@ export default async function LoginPage({
   return (
     <div className="grid min-h-screen bg-slate-100 lg:grid-cols-2">
       <aside className="relative hidden overflow-hidden bg-slate-950 p-12 lg:flex lg:flex-col lg:justify-between">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-indigo-500/20 blur-3xl"
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -bottom-40 -left-24 h-96 w-96 rounded-full bg-violet-500/10 blur-3xl"
-        />
-
         <div className="relative flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-linear-to-br from-indigo-500 to-violet-600 shadow-lg shadow-indigo-950/40">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-700">
             <Building2 className="h-5 w-5 text-white" />
           </span>
           <span className="flex flex-col leading-tight">
@@ -73,7 +64,7 @@ export default async function LoginPage({
       <main className="flex items-center justify-center px-4 py-12 sm:px-8">
         <div className="w-full max-w-md">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-linear-to-br from-indigo-500 to-violet-600 shadow-lg shadow-indigo-950/20">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-700">
               <Building2 className="h-5 w-5 text-white" />
             </span>
             <span className="flex flex-col leading-tight">
