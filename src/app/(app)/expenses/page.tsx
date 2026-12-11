@@ -15,6 +15,7 @@ import { ConfirmForm } from "@/components/ui/ConfirmForm";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Pagination } from "@/components/ui/Pagination";
+import { PdfExportButton } from "@/components/ui/PdfExportButton";
 import { StatCard } from "@/components/ui/StatCard";
 import { ViewTabs } from "@/components/ui/ViewTabs";
 import {
@@ -208,6 +209,11 @@ export default async function ExpensesPage({
         <ExpenseFormModal
           properties={properties}
           defaultMonth={month}
+        />
+        <PdfExportButton
+          report="expenses"
+          params={{ month, property: propertyId, view: showLedger ? "ledger" : "summary" }}
+          fileName={`rently-${showLedger ? "expense-ledger" : "property-performance"}-${month}`}
         />
       </PageHeader>
 

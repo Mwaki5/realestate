@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Pagination } from "@/components/ui/Pagination";
+import { PdfExportButton } from "@/components/ui/PdfExportButton";
 import { StatCard } from "@/components/ui/StatCard";
 import { ViewTabs } from "@/components/ui/ViewTabs";
 import {
@@ -240,6 +241,11 @@ export default async function PaymentsPage({
         description="Record rent, track monthly balances and review receipts."
       >
         <PaymentFormModal leases={leaseOptions} defaultMonth={month} />
+        <PdfExportButton
+          report="payments"
+          params={{ month, property: propertyId, view: showLedger ? "ledger" : "status" }}
+          fileName={`rently-${showLedger ? "rent-receipts" : "rent-status"}-${month}`}
+        />
       </PageHeader>
 
       <ViewTabs

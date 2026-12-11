@@ -12,6 +12,7 @@ import { TerminateLeaseModal } from "@/components/leases/TerminateLeaseModal";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { PdfExportButton } from "@/components/ui/PdfExportButton";
 import { StatCard } from "@/components/ui/StatCard";
 import { ViewTabs } from "@/components/ui/ViewTabs";
 import {
@@ -129,6 +130,12 @@ export default async function LeasesPage({
         title="Leases"
         description="Assign vacant units, track active agreements and end tenancies."
       >
+        <PdfExportButton
+          report="leases"
+          params={showHistory ? { history: "1" } : {}}
+          fileName={showHistory ? "rently-lease-history" : "rently-active-leases"}
+          label={showHistory ? "Export history PDF" : "Export leases PDF"}
+        />
         <LeaseFormModal vacantUnits={unitOptions} tenants={tenants} />
       </PageHeader>
 

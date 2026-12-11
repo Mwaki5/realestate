@@ -411,14 +411,38 @@ async function main() {
       throw new Error(`Missing relation for lease on ${lease.property} ${lease.unitNumber}`);
     }
 
+    const startDate = addDays(now, -lease.startDaysAgo);
+    const endDate = addDays(now, lease.endDaysFromNow);
+
     await prisma.lease.create({
       data: {
         unitId,
         tenantId,
-        startDate: addDays(now, -lease.startDaysAgo),
-        endDate: addDays(now, lease.endDaysFromNow),
+        startDate,
+        endDate,
         depositAmount: lease.depositAmount,
+        depositTrackingStartedAt: now,
         isActive: lease.isActive,
+        depositTransactions: {
+          create: [
+            {
+              type: "RECEIVED",
+              amount: lease.depositAmount,
+              transactionDate: startDate,
+              method: "BANK_TRANSFER",
+            },
+            ...(!lease.isActive
+              ? [
+                  {
+                    type: "REFUNDED" as const,
+                    amount: lease.depositAmount,
+                    transactionDate: endDate,
+                    method: "BANK_TRANSFER",
+                  },
+                ]
+              : []),
+          ],
+        },
         payments: {
           create: lease.payments.map((payment) => ({
             amount: payment.amount,

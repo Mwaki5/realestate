@@ -7,6 +7,7 @@ import { ConfirmForm } from "@/components/ui/ConfirmForm";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Pagination } from "@/components/ui/Pagination";
+import { PdfExportButton } from "@/components/ui/PdfExportButton";
 import {
   iconButtonClass,
   inputClass,
@@ -84,6 +85,11 @@ export default async function TenantsPage({
             : `${total} tenant${total === 1 ? "" : "s"} in the directory · ${activeCount} with an active lease.`
         }
       >
+        <PdfExportButton
+          report="tenants"
+          fileName="rently-tenants"
+          params={query ? { q: query } : {}}
+        />
         <TenantFormModal />
       </PageHeader>
 

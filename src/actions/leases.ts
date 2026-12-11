@@ -118,6 +118,7 @@ export async function createLease(
           startDate: parseDateInput(data.startDate),
           endDate: parseDateInput(data.endDate),
           depositAmount: data.depositAmount,
+          depositTrackingStartedAt: new Date(),
           isActive: true,
         },
       });

@@ -13,6 +13,8 @@ Built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS v4**, **P
 - **Units** — add, edit and delete units from a separate page; update availability and view each unit's tenant and rent.
 - **Tenants** — searchable directory with full CRUD, active-lease column, tenant detail page with lease and payment history.
 - **Leases** - assign only vacant units; creation uses a Prisma `$transaction` (with an atomic conditional unit claim) so a unit can never be double-booked; ending a lease archives it and returns the unit to `VACANT`. Active leases load by default; the archived history tab is fetched only when opened.
+- **Security deposits** - record deposit receipts separately from rent, allow partial collection, and settle the actual held balance at lease end with an itemized deduction reason and refund record.
+- **Printable reports** — export the complete table view to PDF, including active filters, tab selection, report totals and page numbering.
 - **Payments** - record rent against active leases, filter by month and property, and see rent due vs. paid vs. outstanding for every lease in the selected month. Rent status loads by default; the detailed receipts tab is fetched only when opened.
 - **Expenses** - record running costs against a property for a specific month (with an optional description); filter by month and property, edit or delete entries, and compare per-property expenses with rent collected to see net income. Per-property totals load by default; the detailed ledger tab is fetched only when opened.
 - **Rental owner onboarding** — owners can register, but all owner accounts remain blocked until a super admin approves them.
@@ -30,7 +32,7 @@ Built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS v4**, **P
 1. Create a Neon project and database. Choose a region near your Vercel deployment.
 2. In Neon, copy both connection strings: the **pooled** string for application traffic and the **direct** string for Prisma CLI commands. The pooled hostname includes `-pooler`.
 3. Copy `.env.example` to `.env` and replace the example values with the connection strings from Neon. Keep `DATABASE_URL` pooled and `DIRECT_URL` direct.
-4. Create the tables with `npx prisma db push`. Set `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` in your local `.env`, then run `npm run db:bootstrap-super-admin` against the intended Neon database.
+4. Create/update the tables with `npm run db:push`. This also records active legacy lease deposits as receipts. Set `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` in your local `.env`, then run `npm run db:bootstrap-super-admin` against the intended Neon database.
 5. To add sample data locally, run `npm run db:seed`; do not seed a production database because it inserts demo accounts and data.
 6. In Vercel, add `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`, and `CORS_ALLOWED_ORIGINS` under **Project Settings → Environment Variables**. Use the same pooled/direct URLs, generate a unique 32+ character `AUTH_SECRET`, and set `CORS_ALLOWED_ORIGINS` to your deployed site origin (for example, `https://your-app.vercel.app`).
 7. Redeploy the Vercel project.
@@ -52,7 +54,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 #    Paste the output into AUTH_SECRET in .env
 
 # 3. Create the PostgreSQL tables in Neon
-npx prisma db push
+npm run db:push
 
 # 4. Create the initial super-admin account
 npm run db:bootstrap-super-admin
@@ -131,7 +133,7 @@ Add the Prisma seed hook and scripts to `package.json`:
 ```json
 {
   "scripts": {
-    "db:push": "prisma db push",
+    "db:push": "prisma db push && tsx prisma/backfill-legacy-deposits.ts",
     "db:seed": "tsx prisma/seed.ts",
     "db:bootstrap-super-admin": "tsx prisma/bootstrap-super-admin.ts",
     "db:reset": "prisma db push --force-reset && tsx prisma/seed.ts"
@@ -144,7 +146,7 @@ Then create the database and load sample data:
 
 ```bash
 npx prisma generate
-npx prisma db push
+npm run db:push
 npm run db:seed
 npm run dev
 ```

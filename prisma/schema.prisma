@@ -91,18 +91,19 @@ model Tenant {
 }
 
 model Lease {
-  id            String    @id @default(cuid())
-  startDate     DateTime
-  endDate       DateTime
-  depositAmount Float
-  isActive      Boolean   @default(true)
-  unitId        String
-  tenantId      String
-  createdAt     DateTime  @default(now())
-  unit          Unit      @relation(fields: [unitId], references: [id], onDelete: Cascade)
-  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  payments      Payment[]
-  depositTransactions DepositTransaction[]
+  id                       String               @id @default(cuid())
+  startDate                DateTime
+  endDate                  DateTime
+  depositAmount            Float
+  depositTrackingStartedAt DateTime?
+  isActive                 Boolean              @default(true)
+  unitId                   String
+  tenantId                 String
+  createdAt                DateTime             @default(now())
+  unit                     Unit                 @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  tenant                   Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  payments                 Payment[]
+  depositTransactions      DepositTransaction[]
 
   @@index([unitId])
   @@index([tenantId])
@@ -127,15 +128,15 @@ model Payment {
 }
 
 model DepositTransaction {
-  id              String                  @id @default(cuid())
+  id              String                 @id @default(cuid())
   type            DepositTransactionType
   amount          Float
-  transactionDate DateTime                @default(now())
+  transactionDate DateTime               @default(now())
   method          String?
   reference       String?
   reason          String?
   leaseId         String
-  createdAt       DateTime                @default(now())
+  createdAt       DateTime               @default(now())
 
   lease Lease @relation(fields: [leaseId], references: [id], onDelete: Cascade)
 

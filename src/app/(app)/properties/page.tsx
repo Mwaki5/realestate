@@ -6,6 +6,7 @@ import { ConfirmForm } from "@/components/ui/ConfirmForm";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Pagination } from "@/components/ui/Pagination";
+import { PdfExportButton } from "@/components/ui/PdfExportButton";
 import {
   iconButtonClass,
   tableCellClass,
@@ -44,6 +45,7 @@ export default async function PropertiesPage({
         title="Properties"
         description={`${total} propert${total === 1 ? "y" : "ies"} in your portfolio.`}
       >
+        <PdfExportButton report="properties" fileName="rently-properties" />
         <PropertyFormModal />
       </PageHeader>
 

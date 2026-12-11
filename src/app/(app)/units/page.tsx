@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/Badge";
 import { ConfirmForm } from "@/components/ui/ConfirmForm";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { PdfExportButton } from "@/components/ui/PdfExportButton";
 import {
   iconButtonClass,
   primaryButtonClass,
@@ -59,7 +60,9 @@ export default async function UnitsPage() {
       <PageHeader
         title="Units"
         description={`${totalUnits} unit${totalUnits === 1 ? "" : "s"} across ${properties.length} propert${properties.length === 1 ? "y" : "ies"} · ${totalOccupied} occupied.`}
-      />
+      >
+        <PdfExportButton report="units" fileName="rently-units" />
+      </PageHeader>
 
       {properties.length === 0 ? (
         <div className="card p-6">

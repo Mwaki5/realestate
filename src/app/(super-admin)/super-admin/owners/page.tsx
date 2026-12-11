@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Pagination } from "@/components/ui/Pagination";
+import { PdfExportButton } from "@/components/ui/PdfExportButton";
 import { ConfirmForm } from "@/components/ui/ConfirmForm";
 import {
   dangerButtonClass,
@@ -61,7 +62,9 @@ export default async function RentalOwnersPage({
       <PageHeader
         title="Rental owners"
         description={`${total} owner account${total === 1 ? "" : "s"} · ${pendingCount} awaiting approval.`}
-      />
+      >
+        <PdfExportButton report="owners" fileName="rently-owner-accounts" />
+      </PageHeader>
 
       <div className="card overflow-hidden">
         {owners.length === 0 ? (

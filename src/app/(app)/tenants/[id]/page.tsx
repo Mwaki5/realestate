@@ -15,6 +15,7 @@ import { TenantFormModal } from "@/components/tenants/TenantFormModal";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { PdfExportButton } from "@/components/ui/PdfExportButton";
 import { StatCard } from "@/components/ui/StatCard";
 import {
   tableCellClass,
@@ -94,6 +95,12 @@ export default async function TenantDetailPage({
         title={tenant.fullName}
         description={`Tenant since ${formatDate(tenant.createdAt)} · ${tenant.email}`}
       >
+        <PdfExportButton
+          report="tenant-statement"
+          params={{ id: tenant.id }}
+          fileName={`rently-tenant-statement-${tenant.fullName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
+          label="Export statement PDF"
+        />
         <TenantFormModal
           tenant={{
             id: tenant.id,
