@@ -205,12 +205,16 @@ export function Sidebar({ user }: { user: SessionUser }) {
     <>
       {/* Desktop top navigation */}
       <header className="sticky top-0 z-40 hidden h-16 border-b border-slate-200 bg-white/95 backdrop-blur lg:block">
-        <div className="mx-auto flex h-full max-w-7xl items-center gap-5 px-6 lg:px-8">
+        <div className="flex h-full items-center justify-between px-6 lg:px-8">
           <Brand tone="light" />
-          <NavLinks user={user} tone="light" />
           <DesktopAccount user={user} />
         </div>
       </header>
+
+      {/* Desktop sidebar */}
+      <aside className="fixed inset-x-0 bottom-0 top-16 z-30 hidden w-64 flex-col border-r border-white/5 bg-slate-950 lg:flex">
+        <NavLinks user={user} />
+      </aside>
 
       {/* Mobile top bar */}
       <header className="sticky top-0 z-40 flex h-16 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur lg:hidden">
