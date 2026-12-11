@@ -10,11 +10,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-const highlights = [
-  "Role-aware dashboard with live occupancy and rent KPIs",
-  "Leases, tenants and units kept in sync by transactions",
-  "JWT sessions in httpOnly cookies, never in localStorage",
-];
+
 
 export default async function LoginPage({
   searchParams,
@@ -66,22 +62,11 @@ export default async function LoginPage({
             One place for your portfolio, tenants, leases and monthly rent
             collection.
           </p>
-
-          <ul className="mt-8 space-y-3">
-            {highlights.map((item) => (
-              <li key={item} className="flex items-start gap-3 text-sm text-slate-300">
-                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-500/20">
-                  <Check className="h-3 w-3 text-indigo-300" />
-                </span>
-                {item}
-              </li>
-            ))}
-          </ul>
         </div>
 
         <p className="relative flex items-center gap-2 text-[11px] text-slate-500">
           <ShieldCheck className="h-4 w-4 text-slate-600" />
-          Protected by signed JWT sessions and hardened security headers.
+          <span>Secure & compliant</span>
         </p>
       </aside>
 

@@ -5,6 +5,7 @@ import { PropertyFormModal } from "@/components/properties/PropertyFormModal";
 import { ConfirmForm } from "@/components/ui/ConfirmForm";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { Pagination } from "@/components/ui/Pagination";
 import {
   iconButtonClass,
   tableCellClass,
@@ -12,16 +13,28 @@ import {
 import { cn } from "@/lib/format";
 import { requireOwnerSession } from "@/lib/auth/session-server";
 import { prisma } from "@/lib/prisma";
+import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Properties" };
 
-export default async function PropertiesPage() {
+export default async function PropertiesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const requestedPage = parsePage(params.page);
   const { ownerId } = await requireOwnerSession();
+  const total = await prisma.property.count({ where: { ownerId } });
+  const pageCount = Math.ceil(total / PAGE_SIZE);
+  const page = Math.min(requestedPage, Math.max(pageCount, 1));
   const properties = await prisma.property.findMany({
     where: { ownerId },
-    orderBy: { createdAt: "asc" },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    skip: (page - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
     include: { _count: { select: { units: true } } },
   });
 
@@ -29,7 +42,7 @@ export default async function PropertiesPage() {
     <div>
       <PageHeader
         title="Properties"
-        description={`${properties.length} propert${properties.length === 1 ? "y" : "ies"} in your portfolio.`}
+        description={`${total} propert${total === 1 ? "y" : "ies"} in your portfolio.`}
       >
         <PropertyFormModal />
       </PageHeader>
@@ -112,6 +125,7 @@ export default async function PropertiesPage() {
               </tbody>
             </table>
           </div>
+          <Pagination pathname="/properties" page={page} pageCount={pageCount} total={total} />
         </div>
       )}
     </div>

@@ -4,6 +4,7 @@ import { setRentalOwnerStatus } from "@/actions/owners";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { Pagination } from "@/components/ui/Pagination";
 import { ConfirmForm } from "@/components/ui/ConfirmForm";
 import {
   dangerButtonClass,
@@ -14,6 +15,7 @@ import {
 import { formatDate } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 import { requireSuperAdminSession } from "@/lib/auth/session-server";
+import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 
 export const dynamic = "force-dynamic";
 
@@ -26,11 +28,25 @@ const statusClass: Record<string, string> = {
   REJECTED: "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20",
 };
 
-export default async function RentalOwnersPage() {
+export default async function RentalOwnersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const requestedPage = parsePage(params.page);
   await requireSuperAdminSession();
 
+  const [total, pendingCount] = await Promise.all([
+    prisma.rentalOwner.count(),
+    prisma.rentalOwner.count({ where: { status: "PENDING" } }),
+  ]);
+  const pageCount = Math.ceil(total / PAGE_SIZE);
+  const page = Math.min(requestedPage, Math.max(pageCount, 1));
   const owners = await prisma.rentalOwner.findMany({
-    orderBy: [{ status: "asc" }, { createdAt: "desc" }],
+    orderBy: [{ status: "asc" }, { createdAt: "desc" }, { id: "desc" }],
+    skip: (page - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
     include: {
       users: {
         select: { id: true, name: true, email: true, role: true },
@@ -40,13 +56,11 @@ export default async function RentalOwnersPage() {
     },
   });
 
-  const pendingCount = owners.filter((owner) => owner.status === "PENDING").length;
-
   return (
     <div>
       <PageHeader
         title="Rental owners"
-        description={`${owners.length} owner account${owners.length === 1 ? "" : "s"} · ${pendingCount} awaiting approval.`}
+        description={`${total} owner account${total === 1 ? "" : "s"} · ${pendingCount} awaiting approval.`}
       />
 
       <div className="card overflow-hidden">
@@ -139,6 +153,7 @@ export default async function RentalOwnersPage() {
             </table>
           </div>
         )}
+        <Pagination pathname="/super-admin/owners" page={page} pageCount={pageCount} total={total} />
       </div>
     </div>
   );

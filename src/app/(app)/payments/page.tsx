@@ -12,6 +12,7 @@ import { PaymentFormModal } from "@/components/payments/PaymentFormModal";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { Pagination } from "@/components/ui/Pagination";
 import { StatCard } from "@/components/ui/StatCard";
 import {
   tableCellClass,
@@ -32,6 +33,7 @@ import {
   parseMonthKey,
 } from "@/lib/format";
 import { roundMoney } from "@/lib/forms";
+import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { prisma } from "@/lib/prisma";
 import { requireOwnerSession } from "@/lib/auth/session-server";
 
@@ -42,10 +44,15 @@ export const metadata: Metadata = { title: "Payments" };
 export default async function PaymentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string | string[]; property?: string | string[] }>;
+  searchParams: Promise<{
+    month?: string | string[];
+    property?: string | string[];
+    page?: string | string[];
+  }>;
 }) {
   const params = await searchParams;
   const { ownerId } = await requireOwnerSession();
+  const requestedPage = parsePage(params.page);
   const rawMonth = typeof params.month === "string" ? params.month : "";
   const month = parseMonthKey(rawMonth) ? rawMonth : currentMonthKey();
   const parsedMonth = parseMonthKey(month)!;
@@ -92,6 +99,15 @@ export default async function PaymentsPage({
     },
   };
 
+  const [receiptCount, paymentTotals] = await Promise.all([
+    prisma.payment.count({ where: paymentWhere }),
+    prisma.payment.aggregate({
+      where: paymentWhere,
+      _sum: { amount: true },
+    }),
+  ]);
+  const pageCount = Math.ceil(receiptCount / PAGE_SIZE);
+  const page = Math.min(requestedPage, Math.max(pageCount, 1));
   const [leases, ledger, activeLeases] = await Promise.all([
     prisma.lease.findMany({
       where: leaseWhere,
@@ -108,7 +124,13 @@ export default async function PaymentsPage({
     }),
     prisma.payment.findMany({
       where: paymentWhere,
-      orderBy: [{ paymentDate: "desc" }, { createdAt: "desc" }],
+      orderBy: [
+        { paymentDate: "desc" },
+        { createdAt: "desc" },
+        { id: "desc" },
+      ],
+      skip: (page - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
       include: {
         lease: {
           include: {
@@ -168,9 +190,7 @@ export default async function PaymentsPage({
   const expected = roundMoney(
     balanceRows.reduce((total, row) => total + row.rent, 0),
   );
-  const collected = roundMoney(
-    ledger.reduce((total, payment) => total + payment.amount, 0),
-  );
+  const collected = roundMoney(paymentTotals._sum.amount ?? 0);
   const outstanding = roundMoney(expected - collected);
   const collectionRate = expected > 0 ? (collected / expected) * 100 : 0;
 
@@ -407,14 +427,14 @@ export default async function PaymentsPage({
               Payments received · {formatMonth(month)}
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              {ledger.length} receipt{ledger.length === 1 ? "" : "s"} totalling{" "}
+              {receiptCount} receipt{receiptCount === 1 ? "" : "s"} totalling{" "}
               {formatCurrency(collected, true)}.
             </p>
           </div>
           <Receipt className="h-5 w-5 text-slate-300" />
         </div>
 
-        {ledger.length === 0 ? (
+        {receiptCount === 0 ? (
           <div className="p-5">
             <EmptyState
               icon={Receipt}
@@ -487,6 +507,13 @@ export default async function PaymentsPage({
             </table>
           </div>
         )}
+        <Pagination
+          pathname="/payments"
+          page={page}
+          pageCount={pageCount}
+          total={receiptCount}
+          query={{ month, property: propertyId }}
+        />
       </section>
     </div>
   );

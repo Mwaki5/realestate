@@ -1,12 +1,12 @@
 const currencyFormatter = new Intl.NumberFormat("en-US", {
   style: "currency",
-  currency: "USD",
+  currency: "KSH",
   maximumFractionDigits: 0,
 });
 
 const currencyDetailedFormatter = new Intl.NumberFormat("en-US", {
   style: "currency",
-  currency: "USD",
+  currency: "KSH",
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });

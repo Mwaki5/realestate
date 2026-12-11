@@ -6,6 +6,7 @@ import { TenantFormModal } from "@/components/tenants/TenantFormModal";
 import { ConfirmForm } from "@/components/ui/ConfirmForm";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { Pagination } from "@/components/ui/Pagination";
 import {
   iconButtonClass,
   inputClass,
@@ -16,6 +17,7 @@ import {
 import { cn, initials } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 import { requireOwnerSession } from "@/lib/auth/session-server";
+import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 
 export const dynamic = "force-dynamic";
 
@@ -24,26 +26,33 @@ export const metadata: Metadata = { title: "Tenants" };
 export default async function TenantsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string | string[] }>;
+  searchParams: Promise<{ q?: string | string[]; page?: string | string[] }>;
 }) {
   const params = await searchParams;
   const query = typeof params.q === "string" ? params.q.trim() : "";
+  const requestedPage = parsePage(params.page);
   const { ownerId } = await requireOwnerSession();
 
-  const tenants = await prisma.tenant.findMany({
-    where: {
-      ownerId,
-      ...(query
-        ? {
+  const where = {
+    ownerId,
+    ...(query
+      ? {
           OR: [
             { fullName: { contains: query } },
             { email: { contains: query } },
             { phone: { contains: query } },
           ],
         }
-        : {}),
-    },
-    orderBy: { createdAt: "desc" },
+      : {}),
+  };
+  const total = await prisma.tenant.count({ where });
+  const pageCount = Math.ceil(total / PAGE_SIZE);
+  const page = Math.min(requestedPage, Math.max(pageCount, 1));
+  const tenants = await prisma.tenant.findMany({
+    where,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: (page - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
     include: {
       leases: {
         where: { isActive: true },
@@ -58,7 +67,10 @@ export default async function TenantsPage({
     },
   });
 
-  const activeCount = tenants.filter(
+  const activeCount = await prisma.tenant.count({
+    where: { ...where, leases: { some: { isActive: true } } },
+  });
+  const pageActiveCount = tenants.filter(
     (tenant) => tenant.leases.length > 0,
   ).length;
 
@@ -68,8 +80,8 @@ export default async function TenantsPage({
         title="Tenants"
         description={
           query
-            ? `${tenants.length} result${tenants.length === 1 ? "" : "s"} for “${query}”.`
-            : `${tenants.length} tenant${tenants.length === 1 ? "" : "s"} in the directory · ${activeCount} with an active lease.`
+            ? `${total} result${total === 1 ? "" : "s"} for “${query}”.`
+            : `${total} tenant${total === 1 ? "" : "s"} in the directory · ${activeCount} with an active lease.`
         }
       >
         <TenantFormModal />
@@ -108,7 +120,7 @@ export default async function TenantsPage({
           </form>
 
           <p className="text-xs text-slate-500">
-            {activeCount} active lease{activeCount === 1 ? "" : "s"}
+            {pageActiveCount} active lease{pageActiveCount === 1 ? "" : "s"} on this page
           </p>
         </div>
 
@@ -233,6 +245,13 @@ export default async function TenantsPage({
             </table>
           </div>
         )}
+        <Pagination
+          pathname="/tenants"
+          page={page}
+          pageCount={pageCount}
+          total={total}
+          query={query ? { q: query } : {}}
+        />
       </div>
     </div>
   );
