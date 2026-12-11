@@ -46,6 +46,7 @@ model Property {
   ownerId     String?
   owner       RentalOwner? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   units       Unit[]
+  expenses    Expense[]
 
   @@index([ownerId])
 }
@@ -116,4 +117,20 @@ model Payment {
   @@index([leaseId])
   @@index([monthFor])
   @@index([paymentDate])
+}
+
+model Expense {
+  id          String   @id @default(cuid())
+  amount      Float
+  expenseDate DateTime
+  monthFor    String // YYYY-MM
+  description String?
+  propertyId  String
+  createdAt   DateTime @default(now())
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId])
+  @@index([monthFor])
+  @@index([expenseDate])
 }

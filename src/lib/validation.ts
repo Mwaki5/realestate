@@ -118,6 +118,21 @@ export const paymentSchema = z.object({
 
 export type PaymentInput = z.infer<typeof paymentSchema>;
 
+export const expenseSchema = z.object({
+  propertyId: z.string().min(1, "Select a property."),
+  amount: z.coerce
+    .number({ invalid_type_error: "Enter a valid amount." })
+    .positive("Amount must be greater than zero.")
+    .max(1_000_000, "Amount is too large."),
+  expenseDate: dateString("Select a valid expense date."),
+  monthFor: z
+    .string()
+    .refine((value) => parseMonthKey(value) !== null, "Select a valid month."),
+  description: optionalText(300),
+});
+
+export type ExpenseInput = z.infer<typeof expenseSchema>;
+
 export const unitStatusSchema = z.enum(UNIT_STATUSES, {
   errorMap: () => ({ message: "Select a valid status." }),
 });

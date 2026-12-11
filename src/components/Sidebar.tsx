@@ -176,14 +176,17 @@ function DesktopAccount({ user }: { user: SessionUser }) {
       <div className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-50 text-xs font-semibold text-indigo-700">
         {initials(user.name)}
       </div>
-      <div className="hidden min-w-0 xl:block">
-        <p className="max-w-36 truncate text-xs font-semibold text-slate-800">
+      <div className="min-w-0">
+        <p className="max-w-48 truncate text-xs font-semibold text-slate-800">
           {user.name}
         </p>
-        <p className="text-[10px] font-medium uppercase text-slate-400">
-          {user.role.toLowerCase()}
+        <p className="max-w-48 truncate text-[10px] text-slate-500">
+          {user.email}
         </p>
       </div>
+      <span className="hidden rounded-full bg-indigo-50 px-2 py-1 text-[10px] font-semibold uppercase text-indigo-700 sm:inline-flex">
+        {user.role.toLowerCase()}
+      </span>
       <form action={logout}>
         <button
           type="submit"
@@ -204,15 +207,17 @@ export function Sidebar({ user }: { user: SessionUser }) {
   return (
     <>
       {/* Desktop top navigation */}
-      <header className="sticky top-0 z-40 hidden h-16 border-b border-slate-200 bg-white/95 backdrop-blur lg:block">
-        <div className="flex h-full items-center justify-between px-6 lg:px-8">
-          <Brand tone="light" />
+      <header className="sticky top-0 z-40 ml-64 hidden h-16 border-b border-slate-200 bg-white/95 backdrop-blur lg:block">
+        <div className="flex h-full items-center justify-end px-6 lg:px-8">
           <DesktopAccount user={user} />
         </div>
       </header>
 
       {/* Desktop sidebar */}
-      <aside className="fixed inset-x-0 bottom-0 top-16 z-30 hidden w-64 flex-col border-r border-white/5 bg-slate-950 lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-white/5 bg-slate-950 lg:flex">
+        <div className="flex h-16 shrink-0 items-center border-b border-white/5 px-6">
+          <Brand />
+        </div>
         <NavLinks user={user} />
       </aside>
 
