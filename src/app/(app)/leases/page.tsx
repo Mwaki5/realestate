@@ -4,13 +4,12 @@ import {
   Banknote,
   CalendarClock,
   FileText,
-  LogOut,
   Wallet,
 } from "lucide-react";
-import { terminateLease } from "@/actions/leases";
+import { DepositReceiptModal } from "@/components/leases/DepositReceiptModal";
 import { LeaseFormModal } from "@/components/leases/LeaseFormModal";
+import { TerminateLeaseModal } from "@/components/leases/TerminateLeaseModal";
 import { Badge } from "@/components/ui/Badge";
-import { ConfirmForm } from "@/components/ui/ConfirmForm";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatCard } from "@/components/ui/StatCard";
@@ -33,6 +32,29 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Leases" };
 
+type DepositEntry = {
+  type: "RECEIVED" | "REFUNDED" | "WITHHELD";
+  amount: number;
+  reason?: string | null;
+};
+
+function depositTotal(entries: DepositEntry[], type: DepositEntry["type"]) {
+  return Math.round(
+    entries
+      .filter((entry) => entry.type === type)
+      .reduce((total, entry) => total + entry.amount, 0) * 100,
+  ) / 100;
+}
+
+function depositHeld(entries: DepositEntry[]) {
+  return Math.round(
+    (depositTotal(entries, "RECEIVED") -
+      depositTotal(entries, "REFUNDED") -
+      depositTotal(entries, "WITHHELD")) *
+      100,
+  ) / 100;
+}
+
 export default async function LeasesPage({
   searchParams,
 }: {
@@ -51,6 +73,7 @@ export default async function LeasesPage({
         tenant: true,
         unit: { include: { property: true } },
         payments: { select: { amount: true } },
+        depositTransactions: { select: { type: true, amount: true, reason: true } },
       },
     }),
     prisma.unit.findMany({
@@ -73,6 +96,7 @@ export default async function LeasesPage({
           tenant: true,
           unit: { include: { property: true } },
           payments: { select: { amount: true } },
+          depositTransactions: { select: { type: true, amount: true, reason: true } },
         },
       })
     : [];
@@ -82,7 +106,7 @@ export default async function LeasesPage({
     0,
   );
   const depositsHeld = activeLeases.reduce(
-    (total, lease) => total + lease.depositAmount,
+    (total, lease) => total + depositHeld(lease.depositTransactions),
     0,
   );
   const expiringSoon = activeLeases.filter(
@@ -188,7 +212,7 @@ export default async function LeasesPage({
                   <th className={tableHeadClass}>Unit</th>
                   <th className={tableHeadClass}>Term</th>
                   <th className={tableHeadClass}>Rent</th>
-                  <th className={tableHeadClass}>Deposit</th>
+                  <th className={tableHeadClass}>Deposit held / due</th>
                   <th className={tableHeadClass}>Expires</th>
                   <th className={cn(tableHeadClass, "text-right")}>Actions</th>
                 </tr>
@@ -198,6 +222,12 @@ export default async function LeasesPage({
                   const days = daysFromNow(lease.endDate);
                   const urgent = days <= 30;
                   const soon = days <= 90;
+                  const received = depositTotal(lease.depositTransactions, "RECEIVED");
+                  const held = depositHeld(lease.depositTransactions);
+                  const depositRemaining = Math.max(
+                    0,
+                    Math.round((lease.depositAmount - received) * 100) / 100,
+                  );
 
                   return (
                     <tr key={lease.id} className="hover:bg-slate-50/60">
@@ -237,7 +267,12 @@ export default async function LeasesPage({
                         <span className="text-xs text-slate-400">/mo</span>
                       </td>
                       <td className={tableCellClass}>
-                        {formatCurrency(lease.depositAmount)}
+                        <p className="font-medium text-slate-900">
+                          {formatCurrency(held)} held
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {formatCurrency(received)} received of {formatCurrency(lease.depositAmount)} agreed
+                        </p>
                       </td>
                       <td className={tableCellClass}>
                         <div className="flex flex-col gap-1">
@@ -260,16 +295,20 @@ export default async function LeasesPage({
                         </div>
                       </td>
                       <td className={cn(tableCellClass, "text-right")}>
-                        <ConfirmForm
-                          action={terminateLease}
-                          fields={{ id: lease.id }}
-                          confirmMessage={`End the lease for ${lease.tenant.fullName} at Unit ${lease.unit.unitNumber}? The unit will become vacant.`}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-60"
-                          pendingLabel="Ending…"
-                        >
-                          <LogOut className="h-3.5 w-3.5" />
-                          End lease
-                        </ConfirmForm>
+                        <div className="flex items-center justify-end gap-2">
+                          {depositRemaining > 0 ? (
+                            <DepositReceiptModal
+                              leaseId={lease.id}
+                              remaining={depositRemaining}
+                            />
+                          ) : null}
+                          <TerminateLeaseModal
+                            leaseId={lease.id}
+                            tenantName={lease.tenant.fullName}
+                            unitLabel={`${lease.unit.property.name} · Unit ${lease.unit.unitNumber}`}
+                            depositHeld={held}
+                          />
+                        </div>
                       </td>
                     </tr>
                   );
@@ -310,7 +349,8 @@ export default async function LeasesPage({
                     <th className={tableHeadClass}>Tenant</th>
                     <th className={tableHeadClass}>Unit</th>
                     <th className={tableHeadClass}>Term</th>
-                    <th className={tableHeadClass}>Deposit</th>
+                    <th className={tableHeadClass}>Deposit agreed</th>
+                    <th className={tableHeadClass}>Refund / deductions</th>
                     <th className={tableHeadClass}>Total paid</th>
                     <th className={tableHeadClass}>Status</th>
                   </tr>
@@ -321,6 +361,12 @@ export default async function LeasesPage({
                       (total, payment) => total + payment.amount,
                       0,
                     );
+                    const refunded = depositTotal(lease.depositTransactions, "REFUNDED");
+                    const withheld = depositTotal(lease.depositTransactions, "WITHHELD");
+                    const reasons = lease.depositTransactions
+                      .filter((transaction) => transaction.type === "WITHHELD" && transaction.reason)
+                      .map((transaction) => transaction.reason)
+                      .join("; ");
 
                     return (
                       <tr key={lease.id} className="hover:bg-slate-50/60">
@@ -346,6 +392,21 @@ export default async function LeasesPage({
                         </td>
                         <td className={tableCellClass}>
                           {formatCurrency(lease.depositAmount)}
+                        </td>
+                        <td className={tableCellClass}>
+                          {lease.depositTransactions.length === 0 ? (
+                            <span className="text-slate-400">No settlement recorded</span>
+                          ) : (
+                            <>
+                              <p>{formatCurrency(refunded)} refunded</p>
+                              <p>{formatCurrency(withheld)} withheld</p>
+                              {reasons ? (
+                                <p className="mt-1 max-w-56 truncate text-xs text-slate-500" title={reasons}>
+                                  {reasons}
+                                </p>
+                              ) : null}
+                            </>
+                          )}
                         </td>
                         <td className={tableCellClass}>
                           {formatCurrency(paid)}

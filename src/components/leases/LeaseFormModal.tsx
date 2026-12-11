@@ -4,6 +4,10 @@ import { useState } from "react";
 import { useActionState } from "react";
 import { FilePlus2 } from "lucide-react";
 import { createLease } from "@/actions/leases";
+import {
+  PAYMENT_METHODS,
+  PAYMENT_METHOD_LABELS,
+} from "@/lib/constants";
 import { initialActionState } from "@/lib/action-state";
 import { formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/format";
@@ -96,6 +100,7 @@ function LeaseForm({
   const [state, formAction] = useActionState(createLease, initialActionState);
   const [unitId, setUnitId] = useState("");
   const [deposit, setDeposit] = useState("0");
+  const [depositReceived, setDepositReceived] = useState("0");
 
   const today = new Date();
   const nextYear = new Date(
@@ -112,7 +117,17 @@ function LeaseForm({
   function handleUnitChange(value: string) {
     setUnitId(value);
     const unit = vacantUnits.find((item) => item.id === value);
-    if (unit) setDeposit(String(unit.rentAmount));
+    if (unit) {
+      setDeposit(String(unit.rentAmount));
+      setDepositReceived(String(unit.rentAmount));
+    }
+  }
+
+  function handleDepositChange(value: string) {
+    if (Number(depositReceived) === Number(deposit)) {
+      setDepositReceived(value);
+    }
+    setDeposit(value);
   }
 
   return (
@@ -204,23 +219,84 @@ function LeaseForm({
         </Field>
       </div>
 
-      <Field
-        label="Security deposit (USD)"
-        htmlFor="depositAmount"
-        error={errors.depositAmount}
-        hint={selectedUnit ? `Rent ${formatCurrency(selectedUnit.rentAmount)}/mo` : undefined}
-        required
-      >
-        <input
-          id="depositAmount"
-          name="depositAmount"
-          type="number"
-          min="0"
-          step="0.01"
-          value={deposit}
-          onChange={(event) => setDeposit(event.target.value)}
-          className={cn(inputClass, errors.depositAmount && "border-rose-300")}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field
+          label="Security deposit (KSH)"
+          htmlFor="depositAmount"
+          error={errors.depositAmount}
+          hint={selectedUnit ? `Rent ${formatCurrency(selectedUnit.rentAmount)}/mo` : undefined}
           required
+        >
+          <input
+            id="depositAmount"
+            name="depositAmount"
+            type="number"
+            min="0"
+            step="0.01"
+            value={deposit}
+            onChange={(event) => handleDepositChange(event.target.value)}
+            className={cn(inputClass, errors.depositAmount && "border-rose-300")}
+            required
+          />
+        </Field>
+
+        <Field
+          label="Deposit received now (KSH)"
+          htmlFor="depositReceivedAmount"
+          error={errors.depositReceivedAmount}
+          hint="Any remaining amount can be recorded later."
+          required
+        >
+          <input
+            id="depositReceivedAmount"
+            name="depositReceivedAmount"
+            type="number"
+            min="0"
+            max={deposit}
+            step="0.01"
+            value={depositReceived}
+            onChange={(event) => setDepositReceived(event.target.value)}
+            className={cn(inputClass, errors.depositReceivedAmount && "border-rose-300")}
+            required
+          />
+        </Field>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Deposit receipt date" htmlFor="depositReceivedDate" required>
+          <input
+            id="depositReceivedDate"
+            name="depositReceivedDate"
+            type="date"
+            defaultValue={toIsoDate(today)}
+            className={inputClass}
+            required
+          />
+        </Field>
+        <Field label="Deposit payment method" htmlFor="depositMethod" required>
+          <select
+            id="depositMethod"
+            name="depositMethod"
+            defaultValue="BANK_TRANSFER"
+            className={inputClass}
+            required
+          >
+            {PAYMENT_METHODS.map((method) => (
+              <option key={method} value={method}>
+                {PAYMENT_METHOD_LABELS[method]}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+
+      <Field label="Deposit receipt reference" htmlFor="depositReference" hint="Optional">
+        <input
+          id="depositReference"
+          name="depositReference"
+          type="text"
+          className={inputClass}
+          autoComplete="off"
         />
       </Field>
 

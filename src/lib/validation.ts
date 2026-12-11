@@ -90,13 +90,26 @@ export const leaseSchema = z
       .number({ invalid_type_error: "Enter a valid deposit amount." })
       .min(0, "Deposit cannot be negative.")
       .max(1_000_000, "Deposit amount is too large."),
+    depositReceivedAmount: z.coerce
+      .number({ invalid_type_error: "Enter a valid amount received." })
+      .min(0, "Received deposit cannot be negative.")
+      .max(1_000_000, "Received amount is too large."),
+    depositReceivedDate: dateString("Select a valid receipt date."),
+    depositMethod: z.enum(PAYMENT_METHODS, {
+      errorMap: () => ({ message: "Select a valid payment method." }),
+    }),
+    depositReference: optionalText(100),
   })
   .refine(
     (data) =>
       new Date(`${data.endDate}T12:00:00.000Z`).getTime() >
       new Date(`${data.startDate}T12:00:00.000Z`).getTime(),
     { message: "End date must be after the start date.", path: ["endDate"] },
-  );
+  )
+  .refine((data) => data.depositReceivedAmount <= data.depositAmount, {
+    message: "Received deposit cannot exceed the agreed deposit.",
+    path: ["depositReceivedAmount"],
+  });
 
 export type LeaseInput = z.infer<typeof leaseSchema>;
 
@@ -117,6 +130,33 @@ export const paymentSchema = z.object({
 });
 
 export type PaymentInput = z.infer<typeof paymentSchema>;
+
+export const depositReceiptSchema = z.object({
+  leaseId: z.string().min(1, "Missing lease reference."),
+  amount: z.coerce
+    .number({ invalid_type_error: "Enter a valid amount." })
+    .positive("Amount must be greater than zero.")
+    .max(1_000_000, "Amount is too large."),
+  transactionDate: dateString("Select a valid receipt date."),
+  method: z.enum(PAYMENT_METHODS, {
+    errorMap: () => ({ message: "Select a valid payment method." }),
+  }),
+  reference: optionalText(100),
+});
+
+export const leaseTerminationSchema = z.object({
+  id: z.string().min(1, "Missing lease reference."),
+  refundAmount: z.coerce
+    .number({ invalid_type_error: "Enter a valid refund amount." })
+    .min(0, "Refund cannot be negative.")
+    .max(1_000_000, "Refund amount is too large."),
+  transactionDate: dateString("Select a valid settlement date."),
+  method: z.enum(PAYMENT_METHODS, {
+    errorMap: () => ({ message: "Select a valid refund method." }),
+  }),
+  reference: optionalText(100),
+  reason: optionalText(500),
+});
 
 export const expenseSchema = z.object({
   propertyId: z.string().min(1, "Select a property."),

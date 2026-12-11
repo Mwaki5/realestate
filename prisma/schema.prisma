@@ -8,6 +8,12 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
+enum DepositTransactionType {
+  RECEIVED
+  REFUNDED
+  WITHHELD
+}
+
 model User {
   id           String       @id @default(cuid())
   email        String       @unique
@@ -96,6 +102,7 @@ model Lease {
   unit          Unit      @relation(fields: [unitId], references: [id], onDelete: Cascade)
   tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   payments      Payment[]
+  depositTransactions DepositTransaction[]
 
   @@index([unitId])
   @@index([tenantId])
@@ -117,6 +124,23 @@ model Payment {
   @@index([leaseId])
   @@index([monthFor])
   @@index([paymentDate])
+}
+
+model DepositTransaction {
+  id              String                  @id @default(cuid())
+  type            DepositTransactionType
+  amount          Float
+  transactionDate DateTime                @default(now())
+  method          String?
+  reference       String?
+  reason          String?
+  leaseId         String
+  createdAt       DateTime                @default(now())
+
+  lease Lease @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+
+  @@index([leaseId, type])
+  @@index([transactionDate])
 }
 
 model Expense {

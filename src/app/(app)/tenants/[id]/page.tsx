@@ -55,6 +55,9 @@ export default async function TenantDetailPage({
         include: {
           unit: { include: { property: true } },
           payments: { orderBy: { paymentDate: "desc" } },
+          depositTransactions: {
+            select: { type: true, amount: true, reason: true },
+          },
         },
       },
     },
@@ -230,7 +233,7 @@ export default async function TenantDetailPage({
                     <th className={tableHeadClass}>Unit</th>
                     <th className={tableHeadClass}>Term</th>
                     <th className={tableHeadClass}>Rent</th>
-                    <th className={tableHeadClass}>Deposit</th>
+                    <th className={tableHeadClass}>Deposit status</th>
                     <th className={tableHeadClass}>Paid</th>
                     <th className={tableHeadClass}>Status</th>
                   </tr>
@@ -239,6 +242,17 @@ export default async function TenantDetailPage({
                   {tenant.leases.map((lease) => {
                     const paid = lease.payments.reduce(
                       (total, payment) => total + payment.amount,
+                      0,
+                    );
+                    const depositReceived = lease.depositTransactions
+                      .filter((transaction) => transaction.type === "RECEIVED")
+                      .reduce((total, transaction) => total + transaction.amount, 0);
+                    const depositHeld = lease.depositTransactions.reduce(
+                      (total, transaction) =>
+                        total +
+                        (transaction.type === "RECEIVED"
+                          ? transaction.amount
+                          : -transaction.amount),
                       0,
                     );
 
@@ -262,7 +276,12 @@ export default async function TenantDetailPage({
                           <span className="text-xs text-slate-400">/mo</span>
                         </td>
                         <td className={tableCellClass}>
-                          {formatCurrency(lease.depositAmount)}
+                          <p className="font-medium text-slate-900">
+                            {formatCurrency(Math.max(0, depositHeld))} held
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {formatCurrency(depositReceived)} received · {formatCurrency(lease.depositAmount)} agreed
+                          </p>
                         </td>
                         <td className={tableCellClass}>
                           {formatCurrency(paid)}
