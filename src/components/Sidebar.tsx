@@ -40,15 +40,25 @@ function isActive(pathname: string, href: string): boolean {
 function NavLinks({
   user,
   onNavigate,
+  tone = "dark",
 }: {
   user: SessionUser;
   onNavigate?: () => void;
+  tone?: "dark" | "light";
 }) {
   const pathname = usePathname();
   const items = user.role === "SUPER_ADMIN" ? adminNavigation : navigation;
 
   return (
-    <nav className="flex-1 space-y-1 px-3 py-6" aria-label="Main navigation">
+    <nav
+      className={cn(
+        "flex-1",
+        tone === "dark"
+          ? "space-y-1 px-3 py-6"
+          : "flex min-w-0 items-center justify-center gap-1",
+      )}
+      aria-label="Main navigation"
+    >
       {items.map((item) => {
         const active = isActive(pathname, item.href);
         const Icon = item.icon;
@@ -60,18 +70,29 @@ function NavLinks({
             onClick={onNavigate}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-              active
-                ? "bg-indigo-500/15 text-white ring-1 ring-inset ring-indigo-400/25"
-                : "text-slate-400 hover:bg-white/5 hover:text-slate-100",
+              "group flex items-center rounded-lg text-sm font-medium transition-colors",
+              tone === "dark"
+                ? "gap-3 px-3 py-2.5"
+                : "gap-2 whitespace-nowrap px-2.5 py-2",
+              tone === "dark"
+                ? active
+                  ? "bg-indigo-500/15 text-white ring-1 ring-inset ring-indigo-400/25"
+                  : "text-slate-400 hover:bg-white/5 hover:text-slate-100"
+                : active
+                  ? "bg-indigo-50 text-indigo-700"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
             )}
           >
             <Icon
               className={cn(
                 "h-5 w-5 shrink-0",
-                active
-                  ? "text-indigo-300"
-                  : "text-slate-500 group-hover:text-slate-300",
+                tone === "dark"
+                  ? active
+                    ? "text-indigo-300"
+                    : "text-slate-500 group-hover:text-slate-300"
+                  : active
+                    ? "text-indigo-600"
+                    : "text-slate-400 group-hover:text-slate-600",
               )}
             />
             {item.label}
@@ -149,19 +170,47 @@ function AccountPanel({ user }: { user: SessionUser }) {
   );
 }
 
+function DesktopAccount({ user }: { user: SessionUser }) {
+  return (
+    <div className="flex shrink-0 items-center gap-3 border-l border-slate-200 pl-4">
+      <div className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-50 text-xs font-semibold text-indigo-700">
+        {initials(user.name)}
+      </div>
+      <div className="hidden min-w-0 xl:block">
+        <p className="max-w-36 truncate text-xs font-semibold text-slate-800">
+          {user.name}
+        </p>
+        <p className="text-[10px] font-medium uppercase text-slate-400">
+          {user.role.toLowerCase()}
+        </p>
+      </div>
+      <form action={logout}>
+        <button
+          type="submit"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+          aria-label="Sign out"
+          title="Sign out"
+        >
+          <LogOut className="h-4 w-4" />
+        </button>
+      </form>
+    </div>
+  );
+}
+
 export function Sidebar({ user }: { user: SessionUser }) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
     <>
-      {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-white/5 bg-slate-950 lg:flex">
-        <div className="flex h-16 items-center border-b border-white/5 px-6">
-          <Brand />
+      {/* Desktop top navigation */}
+      <header className="sticky top-0 z-40 hidden h-16 border-b border-slate-200 bg-white/95 backdrop-blur lg:block">
+        <div className="mx-auto flex h-full max-w-7xl items-center gap-5 px-6 lg:px-8">
+          <Brand tone="light" />
+          <NavLinks user={user} tone="light" />
+          <DesktopAccount user={user} />
         </div>
-        <NavLinks user={user} />
-        <AccountPanel user={user} />
-      </aside>
+      </header>
 
       {/* Mobile top bar */}
       <header className="sticky top-0 z-40 flex h-16 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur lg:hidden">
