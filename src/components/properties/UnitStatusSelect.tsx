@@ -64,7 +64,10 @@ export function UnitStatusSelect({
           UNIT_STATUS_STYLES[value],
         )}
       >
-        {UNIT_STATUSES.map((statusOption) => (
+        {UNIT_STATUSES.filter(
+          (statusOption) =>
+            statusOption !== "OCCUPIED" || value === "OCCUPIED",
+        ).map((statusOption) => (
           <option key={statusOption} value={statusOption}>
             {UNIT_STATUS_LABELS[statusOption]}
           </option>

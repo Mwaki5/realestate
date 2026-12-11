@@ -399,7 +399,7 @@ curl -s http://localhost:3000/api/health
 - **One active lease per tenant** — creating a second active lease for the same tenant is rejected.
 - **Ending a lease** — a transaction sets `isActive = false`, clamps `endDate` to today if it was in the future, and returns the unit to `VACANT`.
 - **Protected deletes** — properties and tenants with active leases cannot be deleted; units with any lease history cannot be deleted.
-- **Unit status** — switching an occupied unit to `VACANT`/`MAINTENANCE` is blocked while a lease is active (end the lease first). `OCCUPIED` is normally set by the lease transaction.
+- **Unit status** — new units are always registered as `VACANT`. `OCCUPIED` is set only by the lease transaction, and ending a lease returns the unit to `VACANT`. Switching an occupied unit to `VACANT`/`MAINTENANCE` is blocked while a lease is active (end the lease first); `MAINTENANCE` remains manual.
 - **Payments** — only active leases can receive payments; amounts must be positive; `monthFor` must be a valid `YYYY-MM`.
 - **Expenses** — belong to a property owned by the signed-in owner; amounts must be positive; `monthFor` must be a valid `YYYY-MM` and the expense date must be a real date. Editing and deleting are owner-scoped.
 - **Uniqueness** — tenant emails are unique; unit numbers are unique per property. Database errors are mapped back to the relevant form field.

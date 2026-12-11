@@ -15,13 +15,13 @@ import {
 } from "@/lib/prisma-errors";
 import { unitSchema, unitStatusSchema } from "@/lib/validation";
 
-function unitPayload(formData: FormData) {
+function unitPayload(formData: FormData, status?: string) {
   return {
     propertyId: fieldValue(formData, "propertyId"),
     unitNumber: fieldValue(formData, "unitNumber"),
     type: fieldValue(formData, "type"),
     rentAmount: fieldValue(formData, "rentAmount"),
-    status: fieldValue(formData, "status"),
+    status: status ?? fieldValue(formData, "status"),
   };
 }
 
@@ -31,7 +31,8 @@ export async function createUnit(
 ): Promise<ActionState> {
   const { ownerId } = await requireOwnerSession();
 
-  const parsed = unitSchema.safeParse(unitPayload(formData));
+  // New units always start vacant; only a lease can mark them occupied.
+  const parsed = unitSchema.safeParse(unitPayload(formData, "VACANT"));
   if (!parsed.success) {
     return errorState(
       "Please correct the highlighted fields.",
@@ -46,7 +47,9 @@ export async function createUnit(
   if (!property) return errorState("The selected property no longer exists.");
 
   try {
-    await prisma.unit.create({ data: parsed.data });
+    await prisma.unit.create({
+      data: { ...parsed.data, status: "VACANT" },
+    });
   } catch (error) {
     if (isUniqueConstraintError(error)) {
       return errorState("That unit number already exists for this property.", {
@@ -80,7 +83,7 @@ export async function updateUnit(
 
   const unit = await prisma.unit.findUnique({
     where: { id },
-    select: { unitNumber: true, propertyId: true },
+    select: { unitNumber: true, propertyId: true, status: true },
   });
   if (!unit) return errorState("This unit no longer exists.");
 
@@ -96,6 +99,12 @@ export async function updateUnit(
   ]);
   if (!property) return errorState("The selected property no longer exists.");
   if (!ownedUnit) return errorState("This unit no longer exists.");
+
+  if (parsed.data.status === "OCCUPIED" && unit.status !== "OCCUPIED") {
+    return errorState(
+      "Units become occupied automatically when a lease starts.",
+    );
+  }
 
   if (parsed.data.status !== "OCCUPIED") {
     const activeLease = await prisma.lease.findFirst({
@@ -135,6 +144,11 @@ export async function setUnitStatus(
 
   const parsed = unitStatusSchema.safeParse(status);
   if (!parsed.success) return errorState("Select a valid unit status.");
+  if (parsed.data === "OCCUPIED") {
+    return errorState(
+      "Units become occupied automatically when a lease starts.",
+    );
+  }
 
   const unit = await prisma.unit.findUnique({
     where: { id: unitId },
@@ -144,16 +158,14 @@ export async function setUnitStatus(
     return errorState("This unit no longer exists.");
   }
 
-  if (parsed.data !== "OCCUPIED") {
-    const activeLease = await prisma.lease.findFirst({
-      where: { unitId, isActive: true },
-      select: { id: true },
-    });
-    if (activeLease) {
-      return errorState(
-        `Unit ${unit.unitNumber} has an active lease. End the lease before changing its status.`,
-      );
-    }
+  const activeLease = await prisma.lease.findFirst({
+    where: { unitId, isActive: true },
+    select: { id: true },
+  });
+  if (activeLease) {
+    return errorState(
+      `Unit ${unit.unitNumber} has an active lease. End the lease before changing its status.`,
+    );
   }
 
   try {

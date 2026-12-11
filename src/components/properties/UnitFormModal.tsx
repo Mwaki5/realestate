@@ -171,26 +171,40 @@ function UnitForm({
           />
         </Field>
 
-        <Field
-          label="Status"
-          htmlFor="status"
-          error={errors.status}
-          hint="Occupied is set automatically by leases"
-          required
-        >
-          <select
-            id="status"
-            name="status"
-            defaultValue={unit?.status ?? "VACANT"}
-            className={cn(inputClass, errors.status && "border-rose-300")}
+        {unit ? (
+          <Field
+            label="Status"
+            htmlFor="status"
+            error={errors.status}
+            hint="Occupied is set automatically by leases"
+            required
           >
-            {UNIT_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {UNIT_STATUS_LABELS[status]}
-              </option>
-            ))}
-          </select>
-        </Field>
+            <select
+              id="status"
+              name="status"
+              defaultValue={unit.status}
+              className={cn(inputClass, errors.status && "border-rose-300")}
+            >
+              {UNIT_STATUSES.filter(
+                (status) => status !== "OCCUPIED" || unit.status === "OCCUPIED",
+              ).map((status) => (
+                <option key={status} value={status}>
+                  {UNIT_STATUS_LABELS[status]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : (
+          <div>
+            <span className="block text-[13px] font-semibold text-slate-700">
+              Status
+            </span>
+            <p className="mt-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/10">
+              New units start as Vacant. A lease marks them Occupied
+              automatically.
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
