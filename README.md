@@ -1,6 +1,6 @@
 # Rently — Rental Management System
 
-A production-ready rental management app for small landlords and property managers. Manage properties and units, keep a tenant directory, assign and end leases, and track monthly rent collection — backed by Neon PostgreSQL and server-side mutations.
+A production-ready rental management app for small landlords and property managers. Manage properties and units, keep a tenant directory, assign and end leases, track monthly rent collection, and record per-property running costs — backed by Neon PostgreSQL and server-side mutations.
 
 Built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS v4**, **Prisma 6**, **Neon PostgreSQL**, **Zod** and **lucide-react**.
 
@@ -8,19 +8,20 @@ Built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS v4**, **P
 
 ## Features
 
-- **Dashboard** — portfolio KPIs (properties, occupancy rate, expected rent, collected this month), collection progress, recent payments and leases expiring within 90 days.
+- **Dashboard** — portfolio KPIs (properties, occupancy rate, expected rent, collected this month, monthly expenses and net income), collection progress, recent payments and leases expiring within 90 days.
 - **Properties** — create, edit and delete rental properties from a dedicated page.
 - **Units** — add, edit and delete units from a separate page; update availability and view each unit's tenant and rent.
 - **Tenants** — searchable directory with full CRUD, active-lease column, tenant detail page with lease and payment history.
 - **Leases** — assign only vacant units; creation uses a Prisma `$transaction` (with an atomic conditional unit claim) so a unit can never be double-booked; ending a lease archives it and returns the unit to `VACANT`.
 - **Payments** — record rent against active leases, filter by month and property, and see rent due vs. paid vs. outstanding for every lease in the selected month.
+- **Expenses** — record running costs against a property for a specific month (with an optional description); filter by month and property, edit or delete entries, and compare per-property expenses with rent collected to see net income.
 - **Rental owner onboarding** — owners can register, but all owner accounts remain blocked until a super admin approves them.
 - **Super-admin console** — review registrations, approve or reject owners, and suspend approved accounts.
 - **Owner data isolation** — each rental owner can only access their own properties, tenants, leases and payments.
 - **Authentication** — JWT login with hashed passwords, httpOnly session cookies, protected routes via middleware, owner/super-admin roles and throttled sign-in attempts.
 - **API security** — CORS allow-list for `/api/*`, Bearer token support, and hardened security headers (CSP, HSTS, frame protection, nosniff, referrer and permissions policies).
 - **Server Actions everywhere** — all mutations are validated server-side with Zod, return inline field errors, and refresh the server-rendered data once they succeed.
-- **Seed data** — 3 properties, 13 units, 12 tenants, 12 leases and 41 payments, generated relative to today's date.
+- **Seed data** — 3 properties, 13 units, 12 tenants, 12 leases, 41 payments and 17 expenses, generated relative to today's date.
 
 ---
 
@@ -193,6 +194,7 @@ model Property {
   ownerId     String?
   owner       RentalOwner? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   units       Unit[]
+  expenses    Expense[]
 
   @@index([ownerId])
 }
@@ -262,9 +264,25 @@ model Payment {
   @@index([monthFor])
   @@index([paymentDate])
 }
+
+model Expense {
+  id          String   @id @default(cuid())
+  amount      Float
+  expenseDate DateTime
+  monthFor    String   // YYYY-MM
+  description String?
+  propertyId  String
+  createdAt   DateTime @default(now())
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId])
+  @@index([monthFor])
+  @@index([expenseDate])
+}
 ```
 
-Each rental owner owns a separate portfolio; properties and tenants are scoped to that owner. Relations cascade from Property → Unit → Lease → Payment and from Tenant → Lease → Payment.
+Each rental owner owns a separate portfolio; properties and tenants are scoped to that owner. Relations cascade from Property → Unit → Lease → Payment and from Property → Expense and Tenant → Lease → Payment.
 
 ---
 
@@ -284,6 +302,7 @@ src/
     tenants.ts           # create / update / delete
     leases.ts            # transactional create + terminate
     payments.ts          # record payment
+    expenses.ts          # create / update / delete expense
   app/
     layout.tsx           # <html>/<body> shell
     login/page.tsx       # sign-in screen
@@ -296,6 +315,7 @@ src/
       tenants/[id]/page.tsx
       leases/page.tsx
       payments/page.tsx
+      expenses/page.tsx
     (super-admin)/
       super-admin/owners/page.tsx
     register/page.tsx    # rental owner registration
@@ -314,6 +334,7 @@ src/
     tenants/TenantFormModal.tsx
     leases/LeaseFormModal.tsx
     payments/            # PaymentFormModal, PaymentFilters
+    expenses/            # ExpenseFormModal, ExpenseFilters
   lib/
     auth/
       session.ts         # edge-safe JWT sign/verify + safe redirects
@@ -380,6 +401,7 @@ curl -s http://localhost:3000/api/health
 - **Protected deletes** — properties and tenants with active leases cannot be deleted; units with any lease history cannot be deleted.
 - **Unit status** — switching an occupied unit to `VACANT`/`MAINTENANCE` is blocked while a lease is active (end the lease first). `OCCUPIED` is normally set by the lease transaction.
 - **Payments** — only active leases can receive payments; amounts must be positive; `monthFor` must be a valid `YYYY-MM`.
+- **Expenses** — belong to a property owned by the signed-in owner; amounts must be positive; `monthFor` must be a valid `YYYY-MM` and the expense date must be a real date. Editing and deleting are owner-scoped.
 - **Uniqueness** — tenant emails are unique; unit numbers are unique per property. Database errors are mapped back to the relevant form field.
 - **Authentication** — every mutation requires a valid session in addition to middleware protection; no action can be invoked anonymously.
 

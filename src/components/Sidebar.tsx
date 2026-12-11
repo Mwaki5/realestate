@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  ReceiptText,
   ShieldCheck,
   Users,
   Wallet,
@@ -26,6 +27,7 @@ const navigation = [
   { href: "/tenants", label: "Tenants", icon: Users },
   { href: "/leases", label: "Leases", icon: FileText },
   { href: "/payments", label: "Payments", icon: Wallet },
+  { href: "/expenses", label: "Expenses", icon: ReceiptText },
 ];
 
 const adminNavigation = [

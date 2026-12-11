@@ -7,6 +7,8 @@ import {
   CalendarClock,
   Gauge,
   Receipt,
+  ReceiptText,
+  TrendingDown,
   Wallet,
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
@@ -26,7 +28,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { StatCard } from "@/components/ui/StatCard";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
-import { primaryButtonClass } from "@/components/ui/styles";
+import { primaryButtonClass, secondaryButtonClass } from "@/components/ui/styles";
 import { requireOwnerSession } from "@/lib/auth/session-server";
 
 export const dynamic = "force-dynamic";
@@ -38,8 +40,14 @@ export default async function DashboardPage() {
   const month = currentMonthKey();
   const in90Days = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
 
-  const [propertyCount, units, monthAggregate, recentPayments, expiringLeases] =
-    await Promise.all([
+  const [
+    propertyCount,
+    units,
+    monthAggregate,
+    recentPayments,
+    expiringLeases,
+    monthExpenses,
+  ] = await Promise.all([
       prisma.property.count({ where: { ownerId } }),
       prisma.unit.findMany({
         where: { property: { ownerId } },
@@ -88,6 +96,13 @@ export default async function DashboardPage() {
           },
         },
       }),
+      prisma.expense.aggregate({
+        where: {
+          monthFor: month,
+          property: { ownerId },
+        },
+        _sum: { amount: true },
+      }),
     ]);
 
   const totalUnits = units.length;
@@ -98,6 +113,8 @@ export default async function DashboardPage() {
     .filter((unit) => unit.status === "OCCUPIED")
     .reduce((total, unit) => total + unit.rentAmount, 0);
   const collected = monthAggregate._sum.amount ?? 0;
+  const expenses = monthExpenses._sum.amount ?? 0;
+  const netIncome = collected - expenses;
   const collectionRate =
     expectedRent > 0 ? (collected / expectedRent) * 100 : 0;
 
@@ -107,13 +124,17 @@ export default async function DashboardPage() {
         title="Dashboard"
         description="A snapshot of your portfolio, rent roll and collection performance."
       >
+        <Link href="/expenses" className={secondaryButtonClass}>
+          <ReceiptText className="h-4 w-4" />
+          Record expense
+        </Link>
         <Link href="/payments" className={primaryButtonClass}>
           <Receipt className="h-4 w-4" />
           Record payment
         </Link>
       </PageHeader>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <StatCard
           label="Properties"
           value={String(propertyCount)}
@@ -156,6 +177,28 @@ export default async function DashboardPage() {
             />
           </div>
         </StatCard>
+        <StatCard
+          label="Expenses this month"
+          value={formatCurrency(expenses)}
+          hint={`Running costs recorded for ${formatMonth(month)}`}
+          icon={ReceiptText}
+          accent="rose"
+        />
+        <StatCard
+          label="Net income"
+          value={
+            netIncome < 0
+              ? `-${formatCurrency(Math.abs(netIncome))}`
+              : formatCurrency(netIncome)
+          }
+          hint={
+            netIncome < 0
+              ? "Expenses exceed collected rent"
+              : "Collected rent after expenses"
+          }
+          icon={TrendingDown}
+          accent={netIncome < 0 ? "rose" : "indigo"}
+        />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">

@@ -88,6 +88,40 @@ function historyPayments(
   }));
 }
 
+type ExpenseSeed = {
+  property: string;
+  monthOffset: number;
+  day: number;
+  amount: number;
+  description: string;
+};
+
+/** Recurring running costs for the current and previous two months. */
+const expenseSeed: ExpenseSeed[] = [
+  // Current month
+  { property: "Riverside Apartments", monthOffset: 0, day: 2, amount: 480, description: "A105 plumbing repair" },
+  { property: "Riverside Apartments", monthOffset: 0, day: 6, amount: 320, description: "Courtyard landscaping" },
+  { property: "Oakwood Villas", monthOffset: 0, day: 3, amount: 650, description: "Common area cleaning contract" },
+  { property: "Oakwood Villas", monthOffset: 0, day: 7, amount: 380, description: "Garden irrigation service" },
+  { property: "The Metro Lofts", monthOffset: 0, day: 4, amount: 950, description: "Elevator maintenance" },
+  { property: "The Metro Lofts", monthOffset: 0, day: 8, amount: 540, description: "Rooftop lounge supplies" },
+
+  // Previous month
+  { property: "Riverside Apartments", monthOffset: -1, day: 14, amount: 1250, description: "Gutter cleaning and roof inspection" },
+  { property: "Riverside Apartments", monthOffset: -1, day: 22, amount: 610, description: "Water heater replacement (A102)" },
+  { property: "Oakwood Villas", monthOffset: -1, day: 9, amount: 650, description: "Common area cleaning contract" },
+  { property: "Oakwood Villas", monthOffset: -1, day: 19, amount: 430, description: "Pool pump repair" },
+  { property: "The Metro Lofts", monthOffset: -1, day: 11, amount: 950, description: "Elevator maintenance" },
+  { property: "The Metro Lofts", monthOffset: -1, day: 25, amount: 780, description: "Security system upgrade" },
+
+  // Two months ago
+  { property: "Riverside Apartments", monthOffset: -2, day: 8, amount: 320, description: "Courtyard landscaping" },
+  { property: "Oakwood Villas", monthOffset: -2, day: 13, amount: 650, description: "Common area cleaning contract" },
+  { property: "Oakwood Villas", monthOffset: -2, day: 24, amount: 1150, description: "Exterior repainting (villa B)" },
+  { property: "The Metro Lofts", monthOffset: -2, day: 6, amount: 950, description: "Elevator maintenance" },
+  { property: "The Metro Lofts", monthOffset: -2, day: 18, amount: 460, description: "Lobby lighting repairs" },
+];
+
 const propertySeed = [
   {
     name: "Riverside Apartments",
@@ -285,6 +319,7 @@ async function main() {
   console.log("🌱 Seeding rental management database...");
 
   // Clear in dependency order.
+  await prisma.expense.deleteMany();
   await prisma.payment.deleteMany();
   await prisma.lease.deleteMany();
   await prisma.tenant.deleteMany();
@@ -328,6 +363,7 @@ async function main() {
   }
 
   const unitIds = new Map<string, string>();
+  const propertyIds = new Map<string, string>();
   let unitCount = 0;
 
   for (const property of propertySeed) {
@@ -339,6 +375,7 @@ async function main() {
         ownerId: demoOwner.id,
       },
     });
+    propertyIds.set(property.name, created.id);
 
     for (const unit of property.units) {
       const createdUnit = await prisma.unit.create({
@@ -398,6 +435,28 @@ async function main() {
     paymentCount += lease.payments.length;
   }
 
+  let expenseCount = 0;
+
+  for (const expense of expenseSeed) {
+    const propertyId = propertyIds.get(expense.property);
+
+    if (!propertyId) {
+      throw new Error(`Missing property for expense on ${expense.property}`);
+    }
+
+    await prisma.expense.create({
+      data: {
+        propertyId,
+        amount: expense.amount,
+        expenseDate: dateInMonth(expense.monthOffset, expense.day),
+        monthFor: monthKeyFromOffset(expense.monthOffset),
+        description: expense.description,
+      },
+    });
+
+    expenseCount += 1;
+  }
+
   console.log(`✅ Seed complete:`);
   console.log(`   Users:      ${users.length}`);
   console.log(`   Properties: ${propertySeed.length}`);
@@ -405,6 +464,7 @@ async function main() {
   console.log(`   Tenants:    ${tenantSeed.length}`);
   console.log(`   Leases:     ${leaseCount}`);
   console.log(`   Payments:   ${paymentCount}`);
+  console.log(`   Expenses:   ${expenseCount}`);
 }
 
 main()
