@@ -102,6 +102,7 @@ export async function registerOwner(
     businessName: formData.get("businessName"),
     email: formData.get("email"),
     password: formData.get("password"),
+    confirmPassword: formData.get("confirmPassword"),
   });
 
   if (!parsed.success) {

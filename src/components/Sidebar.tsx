@@ -7,6 +7,7 @@ import {
   Building2,
   DoorOpen,
   FileText,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -28,6 +29,7 @@ const navigation = [
   { href: "/leases", label: "Leases", icon: FileText },
   { href: "/payments", label: "Payments", icon: Wallet },
   { href: "/expenses", label: "Expenses", icon: ReceiptText },
+  { href: "/settings/password", label: "Change password", icon: KeyRound },
 ];
 
 const adminNavigation = [

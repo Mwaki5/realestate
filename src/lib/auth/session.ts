@@ -22,6 +22,7 @@ export type SessionUser = {
   name: string;
   role: string;
   ownerId: string | null;
+  authVersion: number;
 };
 
 type TokenPayload = SessionUser & {
@@ -30,6 +31,8 @@ type TokenPayload = SessionUser & {
   iat: number;
   exp: number;
 };
+
+export type VerifiedSession = SessionUser & { issuedAt: number };
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -105,7 +108,7 @@ export async function signSessionToken(user: SessionUser): Promise<string> {
 /** Verifies a session JWT and returns its user, or `null` when invalid/expired. */
 export async function verifySessionToken(
   token: string,
-): Promise<SessionUser | null> {
+): Promise<VerifiedSession | null> {
   try {
     const parts = token.split(".");
     if (parts.length !== 3) return null;
@@ -132,6 +135,9 @@ export async function verifySessionToken(
     const now = Math.floor(Date.now() / 1000);
     if (payload.iss !== ISSUER || payload.aud !== AUDIENCE) return null;
     if (typeof payload.exp !== "number" || payload.exp <= now) return null;
+    if (typeof payload.iat !== "number" || payload.iat > now + 60) return null;
+    const authVersion = payload.authVersion ?? 0;
+    if (!Number.isInteger(authVersion) || authVersion < 0) return null;
     if (
       typeof payload.id !== "string" ||
       typeof payload.email !== "string" ||
@@ -148,6 +154,8 @@ export async function verifySessionToken(
       name: payload.name,
       role: payload.role,
       ownerId: payload.ownerId,
+      authVersion,
+      issuedAt: payload.iat,
     };
   } catch {
     return null;

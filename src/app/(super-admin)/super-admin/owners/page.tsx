@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Pagination } from "@/components/ui/Pagination";
 import { PdfExportButton } from "@/components/ui/PdfExportButton";
 import { ConfirmForm } from "@/components/ui/ConfirmForm";
+import { OwnerPasswordReset } from "@/components/auth/OwnerPasswordReset";
 import {
   dangerButtonClass,
   primaryButtonClass,
@@ -50,6 +51,7 @@ export default async function RentalOwnersPage({
     take: PAGE_SIZE,
     include: {
       users: {
+          where: { role: "OWNER" },
         select: { id: true, name: true, email: true, role: true },
         take: 1,
       },
@@ -146,6 +148,9 @@ export default async function RentalOwnersPage({
                             >
                               {isApproved ? "Suspend" : "Reject"}
                             </ConfirmForm>
+                          ) : null}
+                          {account?.role === "OWNER" ? (
+                            <OwnerPasswordReset userId={account.id} email={account.email} />
                           ) : null}
                         </div>
                       </td>

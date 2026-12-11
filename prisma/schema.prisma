@@ -15,19 +15,33 @@ enum DepositTransactionType {
 }
 
 model User {
-  id           String       @id @default(cuid())
-  email        String       @unique
-  name         String
-  passwordHash String
-  role         String       @default("OWNER") // SUPER_ADMIN | OWNER | MANAGER
-  isActive     Boolean      @default(true)
-  lastLoginAt  DateTime?
-  createdAt    DateTime     @default(now())
-  ownerId      String?
-  owner        RentalOwner? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  id                  String               @id @default(cuid())
+  email               String               @unique
+  name                String
+  passwordHash        String
+  role                String               @default("OWNER") // SUPER_ADMIN | OWNER | MANAGER
+  isActive            Boolean              @default(true)
+  lastLoginAt         DateTime?
+  authVersion         Int                  @default(0)
+  createdAt           DateTime             @default(now())
+  ownerId             String?
+  owner               RentalOwner?         @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  passwordResetTokens PasswordResetToken[]
 
   @@index([isActive])
   @@index([ownerId])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model RentalOwner {

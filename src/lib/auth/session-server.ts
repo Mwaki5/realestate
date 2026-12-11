@@ -31,11 +31,13 @@ export async function getSessionForToken(
       role: true,
       isActive: true,
       ownerId: true,
+      authVersion: true,
       owner: { select: { status: true } },
     },
   });
 
   if (!user || !user.isActive) return null;
+  if (session.authVersion !== user.authVersion) return null;
   if (user.role === "SUPER_ADMIN") {
     return {
       id: user.id,
@@ -43,6 +45,7 @@ export async function getSessionForToken(
       name: user.name,
       role: user.role,
       ownerId: null,
+      authVersion: user.authVersion,
     };
   }
   if (
@@ -60,6 +63,7 @@ export async function getSessionForToken(
     name: user.name,
     role: user.role,
     ownerId: user.ownerId,
+    authVersion: user.authVersion,
   };
 }
 

@@ -41,6 +41,7 @@ export async function verifyCredentials(
         name: user.name,
         role: user.role,
         ownerId: null,
+        authVersion: user.authVersion,
       },
     };
   }
@@ -62,6 +63,7 @@ export async function verifyCredentials(
       name: user.name,
       role: user.role,
       ownerId: user.ownerId,
+      authVersion: user.authVersion,
     },
   };
 }

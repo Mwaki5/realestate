@@ -214,6 +214,10 @@ export const ownerRegistrationSchema = z.object({
     .string()
     .min(12, "Password must be at least 12 characters.")
     .max(200, "Password must be 200 characters or fewer."),
+  confirmPassword: z.string().min(1, "Confirm your password."),
+}).refine((data) => data.password === data.confirmPassword, {
+  message: "Passwords do not match.",
+  path: ["confirmPassword"],
 });
 
 export type OwnerRegistrationInput = z.infer<typeof ownerRegistrationSchema>;
@@ -221,3 +225,35 @@ export type OwnerRegistrationInput = z.infer<typeof ownerRegistrationSchema>;
 export const credentialsSchema = loginSchema.pick({ email: true, password: true });
 
 export type CredentialsInput = z.infer<typeof credentialsSchema>;
+
+const newPasswordFields = {
+  newPassword: z
+    .string()
+    .min(12, "Password must be at least 12 characters.")
+    .max(200, "Password must be 200 characters or fewer."),
+  confirmPassword: z.string().min(1, "Confirm your new password."),
+};
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Enter your current password."),
+    ...newPasswordFields,
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  })
+  .refine((data) => data.newPassword !== data.currentPassword, {
+    message: "Choose a password different from your current one.",
+    path: ["newPassword"],
+  });
+
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().length(43, "This reset link is invalid or incomplete."),
+    ...newPasswordFields,
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  });

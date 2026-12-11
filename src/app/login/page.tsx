@@ -15,7 +15,10 @@ export const metadata: Metadata = { title: "Sign in" };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string | string[] }>;
+  searchParams: Promise<{
+    next?: string | string[];
+    passwordUpdated?: string | string[];
+  }>;
 }) {
   const session = await getSession();
   if (session) {
@@ -78,6 +81,11 @@ export default async function LoginPage({
           </div>
 
           <div className="rounded-2xl bg-white p-8 shadow-xl ring-1 ring-slate-900/5">
+            {params.passwordUpdated === "1" ? (
+              <p className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800">
+                Password updated. Sign in with your new password.
+              </p>
+            ) : null}
             <h2 className="text-2xl font-bold tracking-tight text-slate-900">
               Welcome back
             </h2>
@@ -91,7 +99,7 @@ export default async function LoginPage({
           </div>
 
           <div className="mt-5 text-center text-sm text-slate-500">
-            New rental owner?{" "}
+            New property owner?{" "}
             <Link
               href="/register"
               className="font-semibold text-indigo-600 hover:text-indigo-500"

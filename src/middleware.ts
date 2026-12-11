@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import {
   SESSION_COOKIE,
   verifySessionToken,
-  type SessionUser,
+  type VerifiedSession,
 } from "@/lib/auth/session";
 
 /**
@@ -13,7 +13,7 @@ import {
  * - `/api/health` and the JSON login endpoint stay public.
  */
 
-const PUBLIC_PAGES = new Set(["/login", "/register"]);
+const PUBLIC_PAGES = new Set(["/login", "/register", "/reset-password"]);
 const PUBLIC_API = new Set(["/api/health", "/api/auth/login"]);
 
 function allowedOrigins(): string[] {
@@ -96,7 +96,7 @@ function finish(
   return response;
 }
 
-async function readSession(request: NextRequest): Promise<SessionUser | null> {
+async function readSession(request: NextRequest): Promise<VerifiedSession | null> {
   const cookieToken = request.cookies.get(SESSION_COOKIE)?.value;
   if (cookieToken) {
     const session = await verifySessionToken(cookieToken);

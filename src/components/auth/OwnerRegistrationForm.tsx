@@ -109,6 +109,30 @@ export function OwnerRegistrationForm() {
         </div>
       </Field>
 
+      <Field
+        label="Confirm password"
+        htmlFor="confirmPassword"
+        error={errors.confirmPassword}
+        required
+      >
+        <div className="relative">
+          <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            id="confirmPassword"
+            name="confirmPassword"
+            type="password"
+            autoComplete="new-password"
+            minLength={12}
+            className={cn(
+              inputClass,
+              "pl-9",
+              errors.confirmPassword && "border-rose-300",
+            )}
+            required
+          />
+        </div>
+      </Field>
+
       <SubmitButton pendingLabel="Submitting…" className={cn(primaryButtonClass, "w-full")}>
         Submit registration
       </SubmitButton>
