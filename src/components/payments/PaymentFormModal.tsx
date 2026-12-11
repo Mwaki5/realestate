@@ -9,7 +9,7 @@ import {
   PAYMENT_METHODS,
   PAYMENT_METHOD_LABELS,
 } from "@/lib/constants";
-import { formatCurrency, monthOptions } from "@/lib/format";
+import { formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/format";
 import { Field } from "@/components/ui/Field";
 import { FormAlert } from "@/components/ui/FormAlert";
@@ -94,7 +94,6 @@ function PaymentForm({
   useSuccessRefresh(state.status, onDone);
 
   const errors = state.fieldErrors ?? {};
-  const months = monthOptions(18);
   const selectedLease = leases.find((lease) => lease.id === leaseId);
 
   function handleLeaseChange(value: string) {
@@ -161,18 +160,14 @@ function PaymentForm({
           error={errors.monthFor}
           required
         >
-          <select
+          <input
             id="monthFor"
             name="monthFor"
+            type="month"
             defaultValue={defaultMonth}
             className={cn(inputClass, errors.monthFor && "border-rose-300")}
-          >
-            {months.map((month) => (
-              <option key={month.value} value={month.value}>
-                {month.label}
-              </option>
-            ))}
-          </select>
+            required
+          />
         </Field>
       </div>
 

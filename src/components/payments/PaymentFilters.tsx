@@ -9,11 +9,13 @@ export function PaymentFilters({
   properties,
   month,
   propertyId,
+  showLedger,
 }: {
   months: { value: string; label: string }[];
   properties: { value: string; label: string }[];
   month: string;
   propertyId: string;
+  showLedger?: boolean;
 }) {
   return (
     <form
@@ -21,6 +23,7 @@ export function PaymentFilters({
       method="get"
       className="flex flex-col gap-3 sm:flex-row sm:items-end"
     >
+      {showLedger ? <input type="hidden" name="ledger" value="1" /> : null}
       <div className="w-full sm:w-52">
         <label
           htmlFor="month-filter"

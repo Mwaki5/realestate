@@ -6,7 +6,6 @@ import { Pencil, Plus } from "lucide-react";
 import { createExpense, updateExpense } from "@/actions/expenses";
 import { initialActionState } from "@/lib/action-state";
 import { cn, toDateInputValue } from "@/lib/format";
-import { monthOptions } from "@/lib/format";
 import { Field } from "@/components/ui/Field";
 import { FormAlert } from "@/components/ui/FormAlert";
 import { Modal } from "@/components/ui/Modal";
@@ -103,10 +102,6 @@ function ExpenseForm({
   useSuccessRefresh(state.status, onDone);
 
   const errors = state.fieldErrors ?? {};
-  const months = monthOptions(18);
-  if (!months.some((month) => month.value === defaultMonth)) {
-    months.push({ value: defaultMonth, label: defaultMonth });
-  }
 
   return (
     <form action={formAction} className="space-y-4">
@@ -163,18 +158,14 @@ function ExpenseForm({
           error={errors.monthFor}
           required
         >
-          <select
+          <input
             id="expense-month"
             name="monthFor"
+            type="month"
             defaultValue={defaultMonth}
             className={cn(inputClass, errors.monthFor && "border-rose-300")}
-          >
-            {months.map((month) => (
-              <option key={month.value} value={month.value}>
-                {month.label}
-              </option>
-            ))}
-          </select>
+            required
+          />
         </Field>
       </div>
 

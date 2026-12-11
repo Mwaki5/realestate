@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Pagination } from "@/components/ui/Pagination";
 import { StatCard } from "@/components/ui/StatCard";
+import { ViewTabs } from "@/components/ui/ViewTabs";
 import {
   iconButtonClass,
   tableCellClass,
@@ -46,9 +47,11 @@ export default async function ExpensesPage({
     month?: string | string[];
     property?: string | string[];
     page?: string | string[];
+    ledger?: string | string[];
   }>;
 }) {
   const params = await searchParams;
+  const showLedger = params.ledger === "1";
   const { ownerId } = await requireOwnerSession();
   const requestedPage = parsePage(params.page);
   const rawMonth = typeof params.month === "string" ? params.month : "";
@@ -85,45 +88,52 @@ export default async function ExpensesPage({
     },
   };
 
-  const [expenseCount, expenseTotals, expensesByProperty, monthPayments] =
-    await Promise.all([
-      prisma.expense.count({ where: expenseWhere }),
-      prisma.expense.aggregate({
-        where: expenseWhere,
-        _sum: { amount: true },
-      }),
-      prisma.expense.groupBy({
-        by: ["propertyId"],
-        where: expenseWhere,
-        _sum: { amount: true },
-      }),
-      prisma.payment.findMany({
-        where: paymentWhere,
-        select: {
-          amount: true,
-          lease: {
-            select: {
-              unit: { select: { propertyId: true } },
-            },
+  const [expenseTotals, expensesByProperty, monthPayments] = await Promise.all([
+    prisma.expense.aggregate({
+      where: expenseWhere,
+      _sum: { amount: true },
+    }),
+    prisma.expense.groupBy({
+      by: ["propertyId"],
+      where: expenseWhere,
+      _sum: { amount: true },
+      _count: { _all: true },
+    }),
+    prisma.payment.findMany({
+      where: paymentWhere,
+      select: {
+        amount: true,
+        lease: {
+          select: {
+            unit: { select: { propertyId: true } },
           },
         },
-      }),
-    ]);
+      },
+    }),
+  ]);
 
+  // The ledger's total is already available from the per-property grouping, so
+  // no extra count query is needed. The rows themselves load on demand.
+  const expenseCount = expensesByProperty.reduce(
+    (total, row) => total + row._count._all,
+    0,
+  );
   const pageCount = Math.ceil(expenseCount / PAGE_SIZE);
   const page = Math.min(requestedPage, Math.max(pageCount, 1));
 
-  const ledger = await prisma.expense.findMany({
-    where: expenseWhere,
-    orderBy: [
-      { expenseDate: "desc" },
-      { createdAt: "desc" },
-      { id: "desc" },
-    ],
-    skip: (page - 1) * PAGE_SIZE,
-    take: PAGE_SIZE,
-    include: { property: { select: { name: true } } },
-  });
+  const ledger = showLedger
+    ? await prisma.expense.findMany({
+        where: expenseWhere,
+        orderBy: [
+          { expenseDate: "desc" },
+          { createdAt: "desc" },
+          { id: "desc" },
+        ],
+        skip: (page - 1) * PAGE_SIZE,
+        take: PAGE_SIZE,
+        include: { property: { select: { name: true } } },
+      })
+    : [];
 
   const expensesByPropertyId = new Map(
     expensesByProperty.map((row) => [
@@ -183,6 +193,12 @@ export default async function ExpensesPage({
       : (properties.find((property) => property.id === propertyId)?.name ??
         "this property");
 
+  const filterQuery = new URLSearchParams({
+    month,
+    property: propertyId,
+  }).toString();
+  const ledgerHref = `/expenses?${filterQuery}&ledger=1`;
+
   return (
     <div>
       <PageHeader
@@ -195,6 +211,22 @@ export default async function ExpensesPage({
         />
       </PageHeader>
 
+      <ViewTabs
+        label="Expense views"
+        tabs={[
+          {
+            href: `/expenses?${filterQuery}`,
+            label: "Monthly totals",
+            active: !showLedger,
+          },
+          {
+            href: ledgerHref,
+            label: "Expense ledger",
+            active: showLedger,
+          },
+        ]}
+      />
+
       <div className="card p-4">
         <ExpenseFilters
           months={months}
@@ -204,6 +236,7 @@ export default async function ExpensesPage({
           }))}
           month={month}
           propertyId={propertyId}
+          showLedger={showLedger}
         />
       </div>
 
@@ -246,7 +279,7 @@ export default async function ExpensesPage({
         />
       </div>
 
-      <section className="card mt-6 overflow-hidden">
+      <section className="card mt-6 overflow-hidden" hidden={showLedger}>
         <div className="border-b border-slate-100 px-5 py-4">
           <h2 className="text-sm font-semibold text-slate-900">
             Per-property totals · {formatMonth(month)}
@@ -344,114 +377,121 @@ export default async function ExpensesPage({
         )}
       </section>
 
-      <section className="card mt-6 overflow-hidden">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">
-              Expense ledger · {formatMonth(month)}
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              {expenseCount} record{expenseCount === 1 ? "" : "s"} totalling{" "}
-              {formatCurrency(totalExpenses, true)}
-              {propertyId !== "all" ? ` at ${propertyLabel}` : ""}.
-            </p>
-          </div>
-          <ReceiptText className="h-5 w-5 text-slate-300" />
+      <section className="card mt-6 overflow-hidden" hidden={!showLedger}>
+        <div className="border-b border-slate-100 px-5 py-4">
+          <h2 className="text-sm font-semibold text-slate-900">
+            Expense ledger · {formatMonth(month)}
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            {expenseCount} record{expenseCount === 1 ? "" : "s"} totalling{" "}
+            {formatCurrency(totalExpenses, true)}
+            {propertyId !== "all" ? ` at ${propertyLabel}` : ""}.
+          </p>
         </div>
 
-        {expenseCount === 0 ? (
-          <div className="p-5">
-            <EmptyState
-              icon={ReceiptText}
-              title="No expenses this month"
-              description={`No costs have been recorded for ${formatMonth(month)}${propertyId !== "all" ? ` at ${propertyLabel}` : ""}.`}
-            >
-              <ExpenseFormModal
-                properties={properties}
-                defaultMonth={month}
-              />
-            </EmptyState>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] border-collapse">
-              <thead>
-                <tr className="border-b border-slate-100">
-                  <th className={tableHeadClass}>Date</th>
-                  <th className={tableHeadClass}>Property</th>
-                  <th className={tableHeadClass}>Description</th>
-                  <th className={cn(tableHeadClass, "text-right")}>Amount</th>
-                  <th className={cn(tableHeadClass, "text-right")}>Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {ledger.map((expense) => (
-                  <tr key={expense.id} className="hover:bg-slate-50/60">
-                    <td className={cn(tableCellClass, "whitespace-nowrap")}>
-                      {formatDate(expense.expenseDate)}
-                    </td>
-                    <td className={tableCellClass}>
-                      <Badge className="bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-500/10">
-                        {expense.property.name}
-                      </Badge>
-                    </td>
-                    <td className={tableCellClass}>
-                      {expense.description ?? (
-                        <span className="text-slate-400">No description</span>
-                      )}
-                    </td>
-                    <td
-                      className={cn(
-                        tableCellClass,
-                        "text-right font-semibold text-slate-900",
-                      )}
-                    >
-                      {formatCurrency(expense.amount, true)}
-                    </td>
-                    <td className={tableCellClass}>
-                      <div className="flex items-center justify-end gap-1.5">
-                        <ExpenseFormModal
-                          properties={properties}
-                          defaultMonth={month}
-                          expense={{
-                            id: expense.id,
-                            propertyId: expense.propertyId,
-                            amount: expense.amount,
-                            expenseDate: expense.expenseDate,
-                            monthFor: expense.monthFor,
-                            description: expense.description,
-                          }}
-                          variant="icon"
-                        />
-                        <ConfirmForm
-                          action={deleteExpense}
-                          fields={{ id: expense.id }}
-                          confirmMessage={`Delete this ${formatCurrency(expense.amount, true)} expense for ${expense.property.name}?`}
-                          className={cn(
-                            iconButtonClass,
-                            "hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600",
-                          )}
-                          pendingLabel=""
-                          align="end"
-                        >
-                          <Trash className="h-4 w-4" />
-                        </ConfirmForm>
-                      </div>
-                    </td>
+        {showLedger ? (
+          expenseCount === 0 ? (
+            <div className="p-5">
+              <EmptyState
+                icon={ReceiptText}
+                title="No expenses this month"
+                description={`No costs have been recorded for ${formatMonth(month)}${propertyId !== "all" ? ` at ${propertyLabel}` : ""}.`}
+              >
+                <ExpenseFormModal
+                  properties={properties}
+                  defaultMonth={month}
+                />
+              </EmptyState>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-100">
+                    <th className={tableHeadClass}>Date</th>
+                    <th className={tableHeadClass}>Property</th>
+                    <th className={tableHeadClass}>Description</th>
+                    <th className={cn(tableHeadClass, "text-right")}>
+                      Amount
+                    </th>
+                    <th className={cn(tableHeadClass, "text-right")}>
+                      Actions
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {ledger.map((expense) => (
+                    <tr key={expense.id} className="hover:bg-slate-50/60">
+                      <td className={cn(tableCellClass, "whitespace-nowrap")}>
+                        {formatDate(expense.expenseDate)}
+                      </td>
+                      <td className={tableCellClass}>
+                        <Badge className="bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-500/10">
+                          {expense.property.name}
+                        </Badge>
+                      </td>
+                      <td className={tableCellClass}>
+                        {expense.description ?? (
+                          <span className="text-slate-400">
+                            No description
+                          </span>
+                        )}
+                      </td>
+                      <td
+                        className={cn(
+                          tableCellClass,
+                          "text-right font-semibold text-slate-900",
+                        )}
+                      >
+                        {formatCurrency(expense.amount, true)}
+                      </td>
+                      <td className={tableCellClass}>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <ExpenseFormModal
+                            properties={properties}
+                            defaultMonth={month}
+                            expense={{
+                              id: expense.id,
+                              propertyId: expense.propertyId,
+                              amount: expense.amount,
+                              expenseDate: expense.expenseDate,
+                              monthFor: expense.monthFor,
+                              description: expense.description,
+                            }}
+                            variant="icon"
+                          />
+                          <ConfirmForm
+                            action={deleteExpense}
+                            fields={{ id: expense.id }}
+                            confirmMessage={`Delete this ${formatCurrency(expense.amount, true)} expense for ${expense.property.name}?`}
+                            className={cn(
+                              iconButtonClass,
+                              "hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600",
+                            )}
+                            pendingLabel=""
+                            align="end"
+                          >
+                            <Trash className="h-4 w-4" />
+                          </ConfirmForm>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : null}
 
-        <Pagination
-          pathname="/expenses"
-          page={page}
-          pageCount={pageCount}
-          total={expenseCount}
-          query={{ month, property: propertyId }}
-        />
+        {showLedger ? (
+          <Pagination
+            pathname="/expenses"
+            page={page}
+            pageCount={pageCount}
+            total={expenseCount}
+            query={{ month, property: propertyId, ledger: "1" }}
+          />
+        ) : null}
       </section>
     </div>
   );

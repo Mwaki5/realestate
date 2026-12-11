@@ -14,6 +14,7 @@ import { ConfirmForm } from "@/components/ui/ConfirmForm";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatCard } from "@/components/ui/StatCard";
+import { ViewTabs } from "@/components/ui/ViewTabs";
 import {
   tableCellClass,
   tableHeadClass,
@@ -32,22 +33,39 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Leases" };
 
-export default async function LeasesPage() {
+export default async function LeasesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ history?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const showHistory = params.history === "1";
   const { ownerId } = await requireOwnerSession();
   const in90Days = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
 
-  const [activeLeases, historicalLeases, vacantUnits, tenants] =
-    await Promise.all([
-      prisma.lease.findMany({
-        where: { isActive: true, unit: { property: { ownerId } } },
-        orderBy: { endDate: "asc" },
-        include: {
-          tenant: true,
-          unit: { include: { property: true } },
-          payments: { select: { amount: true } },
-        },
-      }),
-      prisma.lease.findMany({
+  const [activeLeases, vacantUnits, tenants] = await Promise.all([
+    prisma.lease.findMany({
+      where: { isActive: true, unit: { property: { ownerId } } },
+      orderBy: { endDate: "asc" },
+      include: {
+        tenant: true,
+        unit: { include: { property: true } },
+        payments: { select: { amount: true } },
+      },
+    }),
+    prisma.unit.findMany({
+      where: { status: "VACANT", property: { ownerId } },
+      include: { property: true },
+    }),
+    prisma.tenant.findMany({
+      where: { ownerId },
+      orderBy: { fullName: "asc" },
+      select: { id: true, fullName: true, email: true },
+    }),
+  ]);
+
+  const historicalLeases = showHistory
+    ? await prisma.lease.findMany({
         where: { isActive: false, unit: { property: { ownerId } } },
         orderBy: { endDate: "desc" },
         take: 20,
@@ -56,17 +74,8 @@ export default async function LeasesPage() {
           unit: { include: { property: true } },
           payments: { select: { amount: true } },
         },
-      }),
-      prisma.unit.findMany({
-        where: { status: "VACANT", property: { ownerId } },
-        include: { property: true },
-      }),
-      prisma.tenant.findMany({
-        where: { ownerId },
-        orderBy: { fullName: "asc" },
-        select: { id: true, fullName: true, email: true },
-      }),
-    ]);
+      })
+    : [];
 
   const monthlyRent = activeLeases.reduce(
     (total, lease) => total + lease.unit.rentAmount,
@@ -99,6 +108,18 @@ export default async function LeasesPage() {
         <LeaseFormModal vacantUnits={unitOptions} tenants={tenants} />
       </PageHeader>
 
+      <ViewTabs
+        label="Lease views"
+        tabs={[
+          { href: "/leases", label: "Active leases", active: !showHistory },
+          {
+            href: "/leases?history=1",
+            label: "Lease history",
+            active: showHistory,
+          },
+        ]}
+      />
+
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Active leases"
@@ -130,7 +151,10 @@ export default async function LeasesPage() {
         />
       </div>
 
-      <section className="card mt-6 overflow-hidden">
+      <section
+        className="card mt-6 overflow-hidden"
+        hidden={showHistory}
+      >
         <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">
@@ -256,82 +280,89 @@ export default async function LeasesPage() {
         )}
       </section>
 
-      <section className="card mt-6 overflow-hidden">
+      <section
+        className="card mt-6 overflow-hidden"
+        hidden={!showHistory}
+      >
         <div className="border-b border-slate-100 px-5 py-4">
           <h2 className="text-sm font-semibold text-slate-900">
             Lease history
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Recently ended agreements, kept for reporting.
+            Ended agreements, newest first.
           </p>
         </div>
 
-        {historicalLeases.length === 0 ? (
-          <div className="p-5">
-            <EmptyState
-              icon={CalendarClock}
-              title="No ended leases"
-              description="Leases you terminate will be archived here."
-            />
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] border-collapse">
-              <thead>
-                <tr className="border-b border-slate-100">
-                  <th className={tableHeadClass}>Tenant</th>
-                  <th className={tableHeadClass}>Unit</th>
-                  <th className={tableHeadClass}>Term</th>
-                  <th className={tableHeadClass}>Deposit</th>
-                  <th className={tableHeadClass}>Total paid</th>
-                  <th className={tableHeadClass}>Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {historicalLeases.map((lease) => {
-                  const paid = lease.payments.reduce(
-                    (total, payment) => total + payment.amount,
-                    0,
-                  );
+        {showHistory ? (
+          historicalLeases.length === 0 ? (
+            <div className="p-5">
+              <EmptyState
+                icon={CalendarClock}
+                title="No ended leases"
+                description="Leases you terminate will be archived here."
+              />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[820px] border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-100">
+                    <th className={tableHeadClass}>Tenant</th>
+                    <th className={tableHeadClass}>Unit</th>
+                    <th className={tableHeadClass}>Term</th>
+                    <th className={tableHeadClass}>Deposit</th>
+                    <th className={tableHeadClass}>Total paid</th>
+                    <th className={tableHeadClass}>Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {historicalLeases.map((lease) => {
+                    const paid = lease.payments.reduce(
+                      (total, payment) => total + payment.amount,
+                      0,
+                    );
 
-                  return (
-                    <tr key={lease.id} className="hover:bg-slate-50/60">
-                      <td className={tableCellClass}>
-                        <Link
-                          href={`/tenants/${lease.tenant.id}`}
-                          className="text-sm font-medium text-slate-900 hover:text-indigo-600"
-                        >
-                          {lease.tenant.fullName}
-                        </Link>
-                      </td>
-                      <td className={tableCellClass}>
-                        {lease.unit.property.name}
-                        <span className="text-xs text-slate-500">
-                          {" "}
-                          · Unit {lease.unit.unitNumber}
-                        </span>
-                      </td>
-                      <td className={cn(tableCellClass, "whitespace-nowrap")}>
-                        {formatDate(lease.startDate)}
-                        <span className="mx-1 text-slate-400">→</span>
-                        {formatDate(lease.endDate)}
-                      </td>
-                      <td className={tableCellClass}>
-                        {formatCurrency(lease.depositAmount)}
-                      </td>
-                      <td className={tableCellClass}>{formatCurrency(paid)}</td>
-                      <td className={tableCellClass}>
-                        <Badge className="bg-slate-100 text-slate-600">
-                          Ended
-                        </Badge>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+                    return (
+                      <tr key={lease.id} className="hover:bg-slate-50/60">
+                        <td className={tableCellClass}>
+                          <Link
+                            href={`/tenants/${lease.tenant.id}`}
+                            className="text-sm font-medium text-slate-900 hover:text-indigo-600"
+                          >
+                            {lease.tenant.fullName}
+                          </Link>
+                        </td>
+                        <td className={tableCellClass}>
+                          {lease.unit.property.name}
+                          <span className="text-xs text-slate-500">
+                            {" "}
+                            · Unit {lease.unit.unitNumber}
+                          </span>
+                        </td>
+                        <td className={cn(tableCellClass, "whitespace-nowrap")}>
+                          {formatDate(lease.startDate)}
+                          <span className="mx-1 text-slate-400">→</span>
+                          {formatDate(lease.endDate)}
+                        </td>
+                        <td className={tableCellClass}>
+                          {formatCurrency(lease.depositAmount)}
+                        </td>
+                        <td className={tableCellClass}>
+                          {formatCurrency(paid)}
+                        </td>
+                        <td className={tableCellClass}>
+                          <Badge className="bg-slate-100 text-slate-600">
+                            Ended
+                          </Badge>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : null}
       </section>
     </div>
   );

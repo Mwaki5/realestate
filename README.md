@@ -12,9 +12,9 @@ Built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS v4**, **P
 - **Properties** — create, edit and delete rental properties from a dedicated page.
 - **Units** — add, edit and delete units from a separate page; update availability and view each unit's tenant and rent.
 - **Tenants** — searchable directory with full CRUD, active-lease column, tenant detail page with lease and payment history.
-- **Leases** — assign only vacant units; creation uses a Prisma `$transaction` (with an atomic conditional unit claim) so a unit can never be double-booked; ending a lease archives it and returns the unit to `VACANT`.
-- **Payments** — record rent against active leases, filter by month and property, and see rent due vs. paid vs. outstanding for every lease in the selected month.
-- **Expenses** — record running costs against a property for a specific month (with an optional description); filter by month and property, edit or delete entries, and compare per-property expenses with rent collected to see net income.
+- **Leases** - assign only vacant units; creation uses a Prisma `$transaction` (with an atomic conditional unit claim) so a unit can never be double-booked; ending a lease archives it and returns the unit to `VACANT`. Active leases load by default; the archived history tab is fetched only when opened.
+- **Payments** - record rent against active leases, filter by month and property, and see rent due vs. paid vs. outstanding for every lease in the selected month. Rent status loads by default; the detailed receipts tab is fetched only when opened.
+- **Expenses** - record running costs against a property for a specific month (with an optional description); filter by month and property, edit or delete entries, and compare per-property expenses with rent collected to see net income. Per-property totals load by default; the detailed ledger tab is fetched only when opened.
 - **Rental owner onboarding** — owners can register, but all owner accounts remain blocked until a super admin approves them.
 - **Super-admin console** — review registrations, approve or reject owners, and suspend approved accounts.
 - **Owner data isolation** — each rental owner can only access their own properties, tenants, leases and payments.

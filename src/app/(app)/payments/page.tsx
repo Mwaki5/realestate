@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Pagination } from "@/components/ui/Pagination";
 import { StatCard } from "@/components/ui/StatCard";
+import { ViewTabs } from "@/components/ui/ViewTabs";
 import {
   tableCellClass,
   tableHeadClass,
@@ -48,9 +49,11 @@ export default async function PaymentsPage({
     month?: string | string[];
     property?: string | string[];
     page?: string | string[];
+    ledger?: string | string[];
   }>;
 }) {
   const params = await searchParams;
+  const showLedger = params.ledger === "1";
   const { ownerId } = await requireOwnerSession();
   const requestedPage = parsePage(params.page);
   const rawMonth = typeof params.month === "string" ? params.month : "";
@@ -99,16 +102,16 @@ export default async function PaymentsPage({
     },
   };
 
-  const [receiptCount, paymentTotals] = await Promise.all([
-    prisma.payment.count({ where: paymentWhere }),
-    prisma.payment.aggregate({
-      where: paymentWhere,
-      _sum: { amount: true },
-    }),
-  ]);
+  const paymentTotals = await prisma.payment.aggregate({
+    where: paymentWhere,
+    _sum: { amount: true },
+    _count: { _all: true },
+  });
+  const receiptCount = paymentTotals._count._all;
   const pageCount = Math.ceil(receiptCount / PAGE_SIZE);
   const page = Math.min(requestedPage, Math.max(pageCount, 1));
-  const [leases, ledger, activeLeases] = await Promise.all([
+
+  const [leases, activeLeases] = await Promise.all([
     prisma.lease.findMany({
       where: leaseWhere,
       include: {
@@ -119,26 +122,6 @@ export default async function PaymentsPage({
         payments: {
           where: { monthFor: month },
           select: { amount: true },
-        },
-      },
-    }),
-    prisma.payment.findMany({
-      where: paymentWhere,
-      orderBy: [
-        { paymentDate: "desc" },
-        { createdAt: "desc" },
-        { id: "desc" },
-      ],
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-      include: {
-        lease: {
-          include: {
-            tenant: { select: { id: true, fullName: true } },
-            unit: {
-              include: { property: { select: { id: true, name: true } } },
-            },
-          },
         },
       },
     }),
@@ -160,6 +143,31 @@ export default async function PaymentsPage({
       },
     }),
   ]);
+
+  // Receipt rows load on demand; the aggregate above already provides the
+  // count and sum used by the summary cards and the section header.
+  const ledger = showLedger
+    ? await prisma.payment.findMany({
+        where: paymentWhere,
+        orderBy: [
+          { paymentDate: "desc" },
+          { createdAt: "desc" },
+          { id: "desc" },
+        ],
+        skip: (page - 1) * PAGE_SIZE,
+        take: PAGE_SIZE,
+        include: {
+          lease: {
+            include: {
+              tenant: { select: { id: true, fullName: true } },
+              unit: {
+                include: { property: { select: { id: true, name: true } } },
+              },
+            },
+          },
+        },
+      })
+    : [];
 
   const balanceRows = leases
     .map((lease) => {
@@ -219,6 +227,12 @@ export default async function PaymentsPage({
       : (properties.find((property) => property.id === propertyId)?.name ??
         "this property");
 
+  const filterQuery = new URLSearchParams({
+    month,
+    property: propertyId,
+  }).toString();
+  const ledgerHref = `/payments?${filterQuery}&ledger=1`;
+
   return (
     <div>
       <PageHeader
@@ -227,6 +241,22 @@ export default async function PaymentsPage({
       >
         <PaymentFormModal leases={leaseOptions} defaultMonth={month} />
       </PageHeader>
+
+      <ViewTabs
+        label="Payment views"
+        tabs={[
+          {
+            href: `/payments?${filterQuery}`,
+            label: "Rent status",
+            active: !showLedger,
+          },
+          {
+            href: ledgerHref,
+            label: "Payments received",
+            active: showLedger,
+          },
+        ]}
+      />
 
       <div className="card p-4">
         <PaymentFilters
@@ -237,6 +267,7 @@ export default async function PaymentsPage({
           }))}
           month={month}
           propertyId={propertyId}
+          showLedger={showLedger}
         />
       </div>
 
@@ -251,7 +282,7 @@ export default async function PaymentsPage({
         <StatCard
           label="Collected"
           value={formatCurrency(collected)}
-          hint={`${ledger.length} payment${ledger.length === 1 ? "" : "s"} this month`}
+          hint={`${receiptCount} payment${receiptCount === 1 ? "" : "s"} this month`}
           icon={Wallet}
           accent="emerald"
         />
@@ -282,7 +313,7 @@ export default async function PaymentsPage({
         </StatCard>
       </div>
 
-      <section className="card mt-6 overflow-hidden">
+      <section className="card mt-6 overflow-hidden" hidden={showLedger}>
         <div className="border-b border-slate-100 px-5 py-4">
           <h2 className="text-sm font-semibold text-slate-900">
             Rent status · {formatMonth(month)}
@@ -420,100 +451,104 @@ export default async function PaymentsPage({
         )}
       </section>
 
-      <section className="card mt-6 overflow-hidden">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">
-              Payments received · {formatMonth(month)}
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              {receiptCount} receipt{receiptCount === 1 ? "" : "s"} totalling{" "}
-              {formatCurrency(collected, true)}.
-            </p>
-          </div>
-          <Receipt className="h-5 w-5 text-slate-300" />
+      <section className="card mt-6 overflow-hidden" hidden={!showLedger}>
+        <div className="border-b border-slate-100 px-5 py-4">
+          <h2 className="text-sm font-semibold text-slate-900">
+            Payments received · {formatMonth(month)}
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            {receiptCount} receipt{receiptCount === 1 ? "" : "s"} totalling{" "}
+            {formatCurrency(collected, true)}.
+          </p>
         </div>
 
-        {receiptCount === 0 ? (
-          <div className="p-5">
-            <EmptyState
-              icon={Receipt}
-              title="No payments this month"
-              description={`No rent receipts have been recorded for ${formatMonth(month)}${propertyId !== "all" ? ` at ${propertyLabel}` : ""}.`}
-            >
-              <PaymentFormModal leases={leaseOptions} defaultMonth={month} />
-            </EmptyState>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] border-collapse">
-              <thead>
-                <tr className="border-b border-slate-100">
-                  <th className={tableHeadClass}>Date</th>
-                  <th className={tableHeadClass}>Tenant</th>
-                  <th className={tableHeadClass}>Unit</th>
-                  <th className={tableHeadClass}>Amount</th>
-                  <th className={tableHeadClass}>Method</th>
-                  <th className={tableHeadClass}>Reference</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {ledger.map((payment) => (
-                  <tr key={payment.id} className="hover:bg-slate-50/60">
-                    <td className={cn(tableCellClass, "whitespace-nowrap")}>
-                      {formatDate(payment.paymentDate)}
-                    </td>
-                    <td className={tableCellClass}>
-                      <Link
-                        href={`/tenants/${payment.lease.tenant.id}`}
-                        className="text-sm font-medium text-slate-900 hover:text-indigo-600"
-                      >
-                        {payment.lease.tenant.fullName}
-                      </Link>
-                    </td>
-                    <td className={tableCellClass}>
-                      <p className="text-sm text-slate-800">
-                        {payment.lease.unit.property.name}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        Unit {payment.lease.unit.unitNumber}
-                      </p>
-                    </td>
-                    <td
-                      className={cn(
-                        tableCellClass,
-                        "font-semibold text-slate-900",
-                      )}
-                    >
-                      {formatCurrency(payment.amount, true)}
-                    </td>
-                    <td className={tableCellClass}>
-                      {isPaymentMethod(payment.method) ? (
-                        <Badge className={PAYMENT_METHOD_STYLES[payment.method]}>
-                          {PAYMENT_METHOD_LABELS[payment.method]}
-                        </Badge>
-                      ) : (
-                        payment.method
-                      )}
-                    </td>
-                    <td className={tableCellClass}>
-                      {payment.reference ?? (
-                        <span className="text-slate-400">—</span>
-                      )}
-                    </td>
+        {showLedger ? (
+          receiptCount === 0 ? (
+            <div className="p-5">
+              <EmptyState
+                icon={Receipt}
+                title="No payments this month"
+                description={`No rent receipts have been recorded for ${formatMonth(month)}${propertyId !== "all" ? ` at ${propertyLabel}` : ""}.`}
+              >
+                <PaymentFormModal leases={leaseOptions} defaultMonth={month} />
+              </EmptyState>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[900px] border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-100">
+                    <th className={tableHeadClass}>Date</th>
+                    <th className={tableHeadClass}>Tenant</th>
+                    <th className={tableHeadClass}>Unit</th>
+                    <th className={tableHeadClass}>Amount</th>
+                    <th className={tableHeadClass}>Method</th>
+                    <th className={tableHeadClass}>Reference</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <Pagination
-          pathname="/payments"
-          page={page}
-          pageCount={pageCount}
-          total={receiptCount}
-          query={{ month, property: propertyId }}
-        />
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {ledger.map((payment) => (
+                    <tr key={payment.id} className="hover:bg-slate-50/60">
+                      <td className={cn(tableCellClass, "whitespace-nowrap")}>
+                        {formatDate(payment.paymentDate)}
+                      </td>
+                      <td className={tableCellClass}>
+                        <Link
+                          href={`/tenants/${payment.lease.tenant.id}`}
+                          className="text-sm font-medium text-slate-900 hover:text-indigo-600"
+                        >
+                          {payment.lease.tenant.fullName}
+                        </Link>
+                      </td>
+                      <td className={tableCellClass}>
+                        <p className="text-sm text-slate-800">
+                          {payment.lease.unit.property.name}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          Unit {payment.lease.unit.unitNumber}
+                        </p>
+                      </td>
+                      <td
+                        className={cn(
+                          tableCellClass,
+                          "font-semibold text-slate-900",
+                        )}
+                      >
+                        {formatCurrency(payment.amount, true)}
+                      </td>
+                      <td className={tableCellClass}>
+                        {isPaymentMethod(payment.method) ? (
+                          <Badge
+                            className={PAYMENT_METHOD_STYLES[payment.method]}
+                          >
+                            {PAYMENT_METHOD_LABELS[payment.method]}
+                          </Badge>
+                        ) : (
+                          payment.method
+                        )}
+                      </td>
+                      <td className={tableCellClass}>
+                        {payment.reference ?? (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : null}
+
+        {showLedger ? (
+          <Pagination
+            pathname="/payments"
+            page={page}
+            pageCount={pageCount}
+            total={receiptCount}
+            query={{ month, property: propertyId, ledger: "1" }}
+          />
+        ) : null}
       </section>
     </div>
   );
